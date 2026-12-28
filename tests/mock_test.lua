@@ -30,18 +30,38 @@ function float_wnd_set_title(o,s) o.title=s end
 function float_wnd_destroy(o) o.destroyed=true;if o.close then _G[o.close]() end end
 function add_macro(n,s) macros[n]=s end
 function create_command(n,d,b,c,e) commands[n]=b end
-function do_often(s) assert(s=="UGWX01_tick()") end
+function do_often(s) assert(s=="UGWX02_tick()") end
 imgui={TextUnformatted=function() end,SliderFloat=function(k,v) return false,v end,Button=function() return false end}
-dofile(root.."/Universal_GA_Weather_Gauge_v0.1.lua")
+local oldfile=assert(io.open(SCRIPT_DIRECTORY.."/Universal_GA_Weather_Gauge.ini","w"))
+oldfile:write("alpha=0.95000\nred=0.05500\ngreen=0.07500\nblue=0.09500\n")
+oldfile:close()
+dofile(root.."/Universal_GA_Weather_Gauge_v0.2.lua")
 local function upvalue(fn,name)
     for i=1,50 do local k,v=debug.getupvalue(fn,i);if not k then break end;if k==name then return v end end
     error("missing upvalue "..name)
 end
-local weather=upvalue(UGWX01_draw,"weather")
+local weather=upvalue(UGWX02_draw,"weather")
+local components=upvalue(UGWX02_draw,"wind_components")
+local function component(h,d,s,expected_h,expected_x)
+    local a,b=components(h,d,s)
+    assert(math.abs(a-expected_h)<.0001 and math.abs(b-expected_x)<.0001)
+end
+component(0,0,20,20,0)
+component(0,180,20,-20,0)
+component(0,90,20,0,20)
+component(0,270,20,0,-20)
+component(90,135,20,math.sqrt(200),math.sqrt(200))
+component(350,10,20,20*math.cos(math.rad(20)),20*math.sin(math.rad(20)))
+component(nil,nil,0,0,0)
+assert(components(nil,90,20)==nil)
+local ini=SCRIPT_DIRECTORY.."/Universal_GA_Weather_Gauge.ini"
+
 local hd,wd,ws,tc,q=weather()
 assert(hd==45 and wd==309 and math.abs(ws-19)<.01 and tc==-10 and q==1013.2)
+UGWX02_tick();UGWX02_tick()
+local f=assert(io.open(ini,"r"));local migrated=f:read("*a");f:close();assert(migrated:find("alpha=0.48000",1,true) and migrated:find("schema=2.00000",1,true))
 local w=windows[1];assert(w and w.d==2 and w.i==false)
-assert(refs.UGWX01_qnh=="sim/weather/aircraft/qnh_pas")
+assert(refs.UGWX02_qnh=="sim/weather/aircraft/qnh_pas")
 assert(#windows==1 and w.r-w.l==340 and w.t-w.b==410)
 assert(macros["GA Weather: Settings"] and commands["universal_ga/weather/toggle"])
 _G[w.draw](w,w.l,w.b);assert(draws>300)
@@ -56,19 +76,19 @@ for _,size in ipairs({{180,195},{1200,300},{300,1200},{2000,2000}}) do
     float_wnd_set_geometry(w,25,2100,25+size[1],2100-size[2]);_G[w.draw](w,w.l,w.b)
 end
 -- Calm, invalid and wrap-around values must render without exceptions.
-UGWX01_windms=0;UGWX01_heading=359.9;UGWX01_winddir=360;_G[w.draw](w,w.l,w.b)
-UGWX01_windms=-1;UGWX01_winddir=0/0;UGWX01_heading=nil;UGWX01_oat=math.huge;UGWX01_qnh=0
+UGWX02_windms=0;UGWX02_heading=359.9;UGWX02_winddir=360;_G[w.draw](w,w.l,w.b)
+UGWX02_windms=-1;UGWX02_winddir=0/0;UGWX02_heading=nil;UGWX02_oat=math.huge;UGWX02_qnh=0
 _G[w.draw](w,w.l,w.b)
-UGWX01_settings();assert(windows[2].i);UGWX01_settings_build()
+UGWX02_settings();assert(windows[2].i);UGWX02_settings_build()
 imgui.SliderFloat=function(k,v) if k=="alpha" then return true,.75 end;return false,v end
-UGWX01_settings_build();UGWX01_tick();UGWX01_tick()
+UGWX02_settings_build();UGWX02_tick();UGWX02_tick()
 local cfg=assert(io.open(SCRIPT_DIRECTORY.."/Universal_GA_Weather_Gauge.ini","r"));local body=cfg:read("*a");cfg:close();assert(body:find("alpha=0.75000",1,true))
-UGWX01_reset_position();assert(w.r-w.l==340 and w.t-w.b==410)
-UGWX01_toggle();assert(w.destroyed)
-UGWX01_toggle();assert(windows[3] and not windows[3].destroyed)
-UGWX01_tick();UGWX01_tick()
+UGWX02_reset_position();assert(w.r-w.l==340 and w.t-w.b==410)
+UGWX02_toggle();assert(w.destroyed)
+UGWX02_toggle();assert(windows[3] and not windows[3].destroyed)
+UGWX02_tick();UGWX02_tick()
 -- Reload uses saved geometry and preferences.
-local w2=windows[3];float_wnd_set_geometry(w2,77,600,477,105);UGWX01_tick();UGWX01_tick()
-dofile(root.."/Universal_GA_Weather_Gauge_v0.1.lua")
+local w2=windows[3];float_wnd_set_geometry(w2,77,600,477,105);UGWX02_tick();UGWX02_tick()
+dofile(root.."/Universal_GA_Weather_Gauge_v0.2.lua")
 assert(windows[4].l==77 and windows[4].t==600 and windows[4].r==477 and windows[4].b==105)
-print("PASS: read-only bindings, callbacks, geometry move/resize, four extreme sizes, calm/invalid rendering, settings, saved geometry, toggle and reload ("..draws.." mock draw calls)")
+print("PASS: component cardinal and diagonal maths, opacity migration, read-only bindings, callbacks, geometry move/resize, four extreme sizes, calm/invalid rendering, settings, saved geometry, toggle and reload ("..draws.." mock draw calls)")
