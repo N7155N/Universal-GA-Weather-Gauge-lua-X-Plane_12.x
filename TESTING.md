@@ -1,4 +1,4 @@
-# Simulator acceptance checklist — v0.2
+# Simulator acceptance checklist — v0.3
 
 Static validation PASS, mock validation PASS. All simulator checks below are pending.
 
@@ -10,8 +10,10 @@ Static validation PASS, mock validation PASS. All simulator checks below are pen
 6. Drag the gauge, then resize using the bottom-right grip, including narrow and wide aspect ratios. It should maintain circular geometry and legible proportional text; extreme sizes will necessarily limit legibility.
 7. Change opacity and RGB; test 48% default, 20% and 95% against cockpit background. The native driver must show actual alpha compositing; the background is translucent rather than optically blurred. Test real weather as well as manual weather.
 8. Reload all scripts; confirm settings and last visible geometry were preserved. Test hide/show macro, command and reset position. Toggle and adjust repeatedly.
-9. Check with another GA aircraft and, if possible, Windows, macOS and Linux. Report any FPS impact, errors or interaction problems. VR/OS pop-out is outside v0.2 scope.
-10. Verify existing EHSI/telemetry scripts and aircraft systems are unaffected.
+9. Check with another GA aircraft and, if possible, Windows, macOS and Linux. Report any FPS impact, errors or interaction problems. VR/OS pop-out is outside v0.3 scope.
+10. Switch QNH between hPa and inHg (1013.25 hPa = 29.92 inHg); cycle OAT both/C/F; reload and confirm persistence.
+11. Verify icing symbols: dry/non-icing temperature, cold conditions, carburetted vs injected aircraft, and actual wing/tail or carb ice accumulation if simulated. Check unavailable ref handling. Amber is only a temperature advisory.
+12. Verify existing EHSI/telemetry scripts and aircraft systems are unaffected.
 
 ## Repeat mock validation
 

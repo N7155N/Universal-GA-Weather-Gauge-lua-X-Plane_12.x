@@ -1,4 +1,4 @@
--- Universal GA Weather Gauge v0.2 Community Edition | X-Plane 12 / FlyWithLua NG+
+-- Universal GA Weather Gauge v0.3 Community Edition | X-Plane 12 / FlyWithLua NG+
 -- Original standalone, read-only simulator instrument.
 -- No telemetry, aircraft configuration, network or external library dependencies.
 if not SUPPORTS_FLOATING_WINDOWS then
@@ -9,7 +9,7 @@ require("graphics")
 local G = graphics
 local prefix = "[GA Weather] "
 local path = SCRIPT_DIRECTORY .. "/Universal_GA_Weather_Gauge.ini"
-local defaults = {left=100, top=650, width=340, height=410, red=.17, green=.23, blue=.29, alpha=.48, visible=1, schema=2}
+local defaults = {left=100, top=650, width=340, height=410, red=.17, green=.23, blue=.29, alpha=.48, visible=1, schema=3, pressure=0, temperature=0}
 local cfg = {}
 for k,v in pairs(defaults) do cfg[k]=v end
 local function finite(v) return type(v)=="number" and v==v and v~=math.huge and v~=-math.huge end
@@ -36,14 +36,16 @@ if loaded_schema<2 and math.abs(cfg.alpha-.95)<.0001 then
         cfg.red,cfg.green,cfg.blue=defaults.red,defaults.green,defaults.blue
     end
 end
-cfg.schema=2
+cfg.schema=3
+cfg.pressure=cfg.pressure==1 and 1 or 0
+cfg.temperature=clamp(round(cfg.temperature),0,2)
 cfg.left=round(clamp(cfg.left,-32000,32000)); cfg.top=round(clamp(cfg.top,-32000,32000))
 cfg.width=round(clamp(cfg.width,180,2000)); cfg.height=round(clamp(cfg.height,195,2000))
 for _,k in ipairs({"red","green","blue","alpha"}) do cfg[k]=clamp(cfg[k],0,1) end
 cfg.visible=cfg.visible==0 and 0 or 1
-local keys={"left","top","width","height","red","green","blue","alpha","visible","schema"}
+local keys={"left","top","width","height","red","green","blue","alpha","visible","schema","pressure","temperature"}
 local function serialise()
-    local lines={"# Universal GA Weather Gauge v0.2"}
+    local lines={"# Universal GA Weather Gauge v0.3"}
     for _,k in ipairs(keys) do lines[#lines+1]=string.format("%s=%.5f",k,cfg[k]) end
     return table.concat(lines,"\n").."\n"
 end
@@ -71,19 +73,76 @@ local function save_config()
     else os.rename(path..".bak",path); logMsg(prefix.."Could not replace preferences.") end
 end
 -- FlyWithLua read-only bindings. All five are scalar floats, native XP12 datarefs.
-dataref("UGWX02_heading", "sim/flightmodel/position/true_psi", "readonly")
-dataref("UGWX02_winddir", "sim/weather/aircraft/wind_now_direction_degt", "readonly")
-dataref("UGWX02_windms", "sim/weather/aircraft/wind_now_speed_msc", "readonly")
-dataref("UGWX02_oat", "sim/weather/aircraft/temperature_ambient_deg_c", "readonly")
-dataref("UGWX02_qnh", "sim/weather/aircraft/qnh_pas", "readonly")
+dataref("UGWX03_heading", "sim/flightmodel/position/true_psi", "readonly")
+dataref("UGWX03_winddir", "sim/weather/aircraft/wind_now_direction_degt", "readonly")
+dataref("UGWX03_windms", "sim/weather/aircraft/wind_now_speed_msc", "readonly")
+dataref("UGWX03_oat", "sim/weather/aircraft/temperature_ambient_deg_c", "readonly")
+dataref("UGWX03_qnh", "sim/weather/aircraft/qnh_pas", "readonly")
+-- Optional icing refs must not break the core gauge if unavailable.
+-- FWL's dataref_table is only read here; no dataref writes.
+local function optional_ref(name)
+    local ok,ref=pcall(XPLMFindDataRef,name)
+    if not ok or ref==nil or ref==false or ref==0 then return nil end
+    local success,t=pcall(dataref_table,name)
+    if success then return t end
+end
+local function value(t,i)
+    if not t then return nil end
+    local ok,v=pcall(function() return t[i or 0] end)
+    if ok and finite(v) then return v end
+end
+local engine_count=optional_ref("sim/aircraft/engine/acf_num_engines")
+local engine_type=optional_ref("sim/aircraft/prop/acf_en_type")
+local carb_ice=optional_ref("sim/flightmodel/engine/ENGN_crbice")
+local surface_refs={}
+for _,n in ipairs({"frm_ice","frm_ice2","tail_ice","tail_ice2"}) do
+    surface_refs[#surface_refs+1]=optional_ref("sim/flightmodel/failures/"..n) or false
+end
+local function ice_state(tc, readings, low, high)
+    local complete=#readings>0
+    for _,v in ipairs(readings) do
+        if finite(v) and v>=0 and v<=1 then
+            if v>.001 then return "red" end
+        else complete=false end
+    end
+    -- Temperature-only advisory: moisture/power not established. Not a forecast.
+    if finite(tc) and tc>=low and tc<=high then return "amber" end
+    return complete and finite(tc) and "grey" or "unknown"
+end
+local function icing(tc)
+    local surfaces={}
+    for i=1,4 do surfaces[i]=value(surface_refs[i]) or false end
+    local air=ice_state(tc,surfaces,-40,2)
+    local n=value(engine_count)
+    if not n or n<0 or n>16 or n~=math.floor(n) then return "unknown",air end
+    local carbs={};local unknown=false
+    for i=0,n-1 do
+        local et=value(engine_type,i)
+        if et==0 then carbs[#carbs+1]=value(carb_ice,i) or false
+        elseif et==nil or et<0 then unknown=true end
+    end
+    if #carbs==0 then return unknown and "unknown" or "hidden",air end
+    if unknown then carbs[#carbs+1]=false end
+    return ice_state(tc,carbs,-10,35),air
+end
+local function pressure_text(q,mode)
+    if mode==1 then return q and string.format("%.2f",q/33.8638866667) or "--.--","INHG" end
+    return q and string.format("%.1f",q) or "----.-","HPA"
+end
+local function temperature_text(tc,mode)
+    local c=tc and string.format("%d*C",round(tc)) or "--*C"
+    local f=tc and string.format("%d*F",round(tc*9/5+32)) or "--*F"
+    if mode==1 then return c,nil elseif mode==2 then return f,nil end
+    return c,f
+end
 local function direction(v)
     if finite(v) then return v%360 end
 end
 local function weather()
-    local speed = finite(UGWX02_windms) and UGWX02_windms>=0 and UGWX02_windms*1.94384449244 or nil
-    local t = finite(UGWX02_oat) and UGWX02_oat>-273.15 and UGWX02_oat<100 and UGWX02_oat or nil
-    local q = finite(UGWX02_qnh) and UGWX02_qnh>50000 and UGWX02_qnh<120000 and UGWX02_qnh/100 or nil
-    return direction(UGWX02_heading),direction(UGWX02_winddir),speed,t,q
+    local speed = finite(UGWX03_windms) and UGWX03_windms>=0 and UGWX03_windms*1.94384449244 or nil
+    local t = finite(UGWX03_oat) and UGWX03_oat>-273.15 and UGWX03_oat<100 and UGWX03_oat or nil
+    local q = finite(UGWX03_qnh) and UGWX03_qnh>50000 and UGWX03_qnh<120000 and UGWX03_qnh/100 or nil
+    return direction(UGWX03_heading),direction(UGWX03_winddir),speed,t,q
 end
 local function wind_components(hdg,wd,ws)
     if not finite(ws) or ws<0 then return nil,nil end
@@ -146,7 +205,7 @@ local function set_bounds(l,t,w,h)
 end
 -- Native undecorated window so there is no opaque X-Plane backing behind our alpha.
 -- Native callback coordinates are bottom-left; gauge design is top-left.
-function UGWX02_draw(handle,x,y)
+function UGWX03_draw(handle,x,y)
     local l,t,r,b=geometry(handle)
     if not l then return end
     local w,h=r-l,t-b
@@ -225,6 +284,38 @@ function UGWX02_draw(handle,x,y)
         txt(label,px,py-height/2,height,white)
     end
     local hdg,wd,ws,tc,q=weather()
+    local carb,air=icing(tc)
+    local palette={amber={1,.70,.18},red={1,.23,.22},grey={.50,.57,.63},unknown={.45,.50,.55}}
+    local function ice_symbol(state,cx,carburettor)
+        if state=="hidden" then return end
+        local c=palette[state] or palette.unknown
+        local cy=34
+        local function stroke(x1,y1,x2,y2)
+            line(cx+x1,cy+y1,cx+x2,cy+y2,c,1.8)
+        end
+        if carburettor then
+            -- Venturi and butterfly valve.
+            stroke(-13,-15,13,-15);stroke(-13,15,13,15)
+            for _,side in ipairs({-1,1}) do
+                stroke(side*10,-15,side*10,-7);stroke(side*10,-7,side*5,-1)
+                stroke(side*5,-1,side*5,4);stroke(side*5,4,side*10,10)
+                stroke(side*10,10,side*10,15)
+            end
+            stroke(-9,11,9,5)
+        else
+            for i=0,5 do
+                local a=math.rad(i*60)
+                local ux,uy=math.sin(a),-math.cos(a)
+                local px,py=-uy,ux
+                stroke(0,0,ux*15,uy*15)
+                stroke(ux*10,uy*10,ux*6+px*5,uy*6+py*5)
+                stroke(ux*10,uy*10,ux*6-px*5,uy*6-py*5)
+            end
+        end
+        if state=="unknown" then stroke(-15,15,15,-15) end
+    end
+    ice_symbol(carb,34,true)
+    ice_symbol(air,286,false)
     if hdg then
         local function bug(p,q1)
             local a=math.rad(hdg)
@@ -236,14 +327,12 @@ function UGWX02_draw(handle,x,y)
     end
     -- Tail in the FROM sector, point inward (direction of airflow).
     if wd and ws and ws>=.5 then
-        local x1,y1=polar(wd,69);local x2,y2=polar(wd,31)
-        local u,v=polar(wd-13,45);local p,q1=polar(wd+13,45)
-        -- Dark outline improves readability over bright terrain.
+        local px,py=polar(wd,29)
+        local ax,ay=polar(wd-9,72)
+        local bx,by=polar(wd+9,72)
         local shade={.03,.08,.12}
-        line(x1,y1,x2,y2,shade,7)
-        poly({u,v,x2,y2,p,q1},shade,5)
-        line(x1,y1,x2,y2,cyan,4.5)
-        tri(x2,y2,u,v,p,q1,cyan)
+        poly({ax,ay,px,py,bx,by,ax,ay},shade,4)
+        tri(ax,ay,bx,by,px,py,cyan)
     end
     -- Fixed aircraft index, separate from the actual-heading bug.
     poly({160,119,160,157},white,2.7)
@@ -252,8 +341,9 @@ function UGWX02_draw(handle,x,y)
     -- Pressure display below the aircraft symbol, not pilot altimeter.
     line(18,255,302,255,border,1)
     txt("QNH",18,271,11,muted,"left")
-    txt(q and string.format("%.1f",q) or "----.-",160,263,20,white)
-    txt("HPA",302,271,10,muted,"right")
+    local qtext,qunit=pressure_text(q,cfg.pressure)
+    txt(qtext,160,263,20,white)
+    txt(qunit,302,271,10,muted,"right")
     line(18,297,302,297,border,1)
     local head,cross=wind_components(hdg,wd,ws)
     local along_label,along_value="HEAD/TAIL","-- KT"
@@ -269,12 +359,13 @@ function UGWX02_draw(handle,x,y)
         cross_value=string.format("%d KT",math.abs(n))
     end
     txt(along_label,18,306,9,muted,"left")
-    txt(along_value,18,320,12,cyan,"left")
+    txt(along_value,18,320,14,cyan,"left")
     txt(cross_label,18,343,9,muted,"left")
-    txt(cross_value,18,357,12,cyan,"left")
+    txt(cross_value,18,357,14,cyan,"left")
     txt("OAT",302,306,9,muted,"right")
-    txt(tc and string.format("%d*C",round(tc)) or "--*C",302,322,12,cyan,"right")
-    txt(tc and string.format("%d*F",round(tc*9/5+32)) or "--*F",302,343,12,cyan,"right")
+    local ta,tb=temperature_text(tc,cfg.temperature)
+    txt(ta,302,322,tb and 12 or 17,cyan,"right")
+    if tb then txt(tb,302,343,12,cyan,"right") end
     if head==nil or cross==nil or not tc or not q then txt("DATA N/A",160,378,7,pink)
     elseif ws and ws<.5 then txt("CALM",160,378,7,muted) end
     -- Resize grip always follows the actual window corner, even with letterboxing.
@@ -283,7 +374,7 @@ function UGWX02_draw(handle,x,y)
     for i=1,3 do local a=grip*i/3;G.draw_line(x+w-a,y+2,x+w-2,y+a) end
     G.set_width(1);G.set_color(1,1,1,1)
 end
-function UGWX02_click(handle,x,y,state)
+function UGWX03_click(handle,x,y,state)
     local l,t,r,b=geometry(handle)
     if not l then return end
     if state==1 then
@@ -297,7 +388,7 @@ function UGWX02_click(handle,x,y,state)
         else set_bounds(gesture.l+dx,gesture.t+dy,gesture.r-gesture.l,gesture.t-gesture.b) end
     elseif state==3 then gesture=nil;capture();save_config() end
 end
-function UGWX02_closed()
+function UGWX03_closed()
     wnd=nil;gesture=nil;cfg.visible=0;save_config()
 end
 local function open_gauge()
@@ -305,62 +396,71 @@ local function open_gauge()
     wnd=float_wnd_create(cfg.width,cfg.height,2,false)
     if not wnd then logMsg(prefix.."Cannot create gauge."); return end
     set_bounds(cfg.left,cfg.top,cfg.width,cfg.height)
-    float_wnd_set_ondraw(wnd,"UGWX02_draw")
-    float_wnd_set_onclick(wnd,"UGWX02_click")
-    float_wnd_set_onclose(wnd,"UGWX02_closed")
+    float_wnd_set_ondraw(wnd,"UGWX03_draw")
+    float_wnd_set_onclick(wnd,"UGWX03_click")
+    float_wnd_set_onclose(wnd,"UGWX03_closed")
     cfg.visible=1
 end
-function UGWX02_toggle()
+function UGWX03_toggle()
     if wnd then
         capture();local old=wnd;wnd=nil;gesture=nil;cfg.visible=0
         float_wnd_destroy(old)
     else open_gauge() end
     save_config()
 end
-function UGWX02_reset_position()
+function UGWX03_reset_position()
     local screen_h=finite(SCREEN_HIGHT) and SCREEN_HIGHT or 800
     cfg.left=50;cfg.top=math.min(650,screen_h-30);cfg.width=340;cfg.height=410
     if not wnd then open_gauge() else set_bounds(cfg.left,cfg.top,cfg.width,cfg.height) end
     capture();save_config()
 end
 -- Separate native-decorated settings window; the instrument remains uncluttered.
-function UGWX02_settings_build()
+function UGWX03_settings_build()
     imgui.TextUnformatted("Frosted glass tint and opacity")
     local changed,v
     for _,k in ipairs({"red","green","blue","alpha"}) do
         changed,v=imgui.SliderFloat(k,cfg[k],0,1,"%.2f")
         if changed then cfg[k]=clamp(v,0,1) end
     end
+    if imgui.Button("QNH: "..(cfg.pressure==0 and "hPa" or "inHg").." (switch)") then
+        cfg.pressure=1-cfg.pressure
+    end
+    local modes={[0]="Celsius + Fahrenheit",[1]="Celsius",[2]="Fahrenheit"}
+    if imgui.Button("OAT: "..modes[cfg.temperature].." (switch)") then
+        cfg.temperature=(cfg.temperature+1)%3
+    end
     if imgui.Button("Default colours") then
         for _,k in ipairs({"red","green","blue","alpha"}) do cfg[k]=defaults[k] end
     end
-    if imgui.Button("Reset gauge position and size") then UGWX02_reset_position() end
+    if imgui.Button("Reset gauge position and size") then UGWX03_reset_position() end
     imgui.TextUnformatted("Drag gauge to move; bottom-right grip to resize.")
     imgui.TextUnformatted("Wind components use actual heading; L/R = wind from left/right.")
+    imgui.TextUnformatted("Amber = temperature caution; red = simulated accumulation.")
+    imgui.TextUnformatted("Grey slash = unknown; carb symbol hidden if not applicable.")
     imgui.TextUnformatted("Preferences save automatically.")
 end
-function UGWX02_settings_closed() settings=nil;save_config() end
-function UGWX02_settings()
+function UGWX03_settings_closed() settings=nil;save_config() end
+function UGWX03_settings()
     if settings then return end
-    settings=float_wnd_create(420,225,1,true)
+    settings=float_wnd_create(440,325,1,true)
     if settings then
         float_wnd_set_title(settings,"GA Weather - Settings")
-        float_wnd_set_imgui_builder(settings,"UGWX02_settings_build")
-        float_wnd_set_onclose(settings,"UGWX02_settings_closed")
+        float_wnd_set_imgui_builder(settings,"UGWX03_settings_build")
+        float_wnd_set_onclose(settings,"UGWX03_settings_closed")
     end
 end
 local pending=nil
-function UGWX02_tick()
+function UGWX03_tick()
     capture()
     local body=serialise()
     if body==pending and not gesture then save_config() end
     pending=body
 end
-add_macro("GA Weather: Show / hide","UGWX02_toggle()")
-add_macro("GA Weather: Settings","UGWX02_settings()")
-add_macro("GA Weather: Reset position","UGWX02_reset_position()")
-create_command("universal_ga/weather/toggle","GA Weather: Show / hide","UGWX02_toggle()","","")
-create_command("universal_ga/weather/settings","GA Weather: Settings","UGWX02_settings()","","")
-do_often("UGWX02_tick()")
+add_macro("GA Weather: Show / hide","UGWX03_toggle()")
+add_macro("GA Weather: Settings","UGWX03_settings()")
+add_macro("GA Weather: Reset position","UGWX03_reset_position()")
+create_command("universal_ga/weather/toggle","GA Weather: Show / hide","UGWX03_toggle()","","")
+create_command("universal_ga/weather/settings","GA Weather: Settings","UGWX03_settings()","","")
+do_often("UGWX03_tick()")
 if cfg.visible==1 then open_gauge() end
-logMsg(prefix.."v0.2 loaded; read-only XP12 local weather.")
+logMsg(prefix.."v0.3 loaded; read-only XP12 local weather.")

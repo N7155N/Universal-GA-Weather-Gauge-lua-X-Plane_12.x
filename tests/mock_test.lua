@@ -6,6 +6,17 @@ SCREEN_HIGHT=900
 local refs,windows,macros,commands={},{},{},{}
 local messages={}
 local vals={true_psi=45,wind_now_direction_degt=309,wind_now_speed_msc=9.774,temperature_ambient_deg_c=-10,qnh_pas=101320}
+local ice_refs={
+ ["sim/aircraft/engine/acf_num_engines"]={[0]=2},
+ ["sim/aircraft/prop/acf_en_type"]={[0]=0,[1]=0},
+ ["sim/flightmodel/engine/ENGN_crbice"]={[0]=0,[1]=0},
+ ["sim/flightmodel/failures/frm_ice"]={[0]=0},
+ ["sim/flightmodel/failures/frm_ice2"]={[0]=0},
+ ["sim/flightmodel/failures/tail_ice"]={[0]=0},
+ ["sim/flightmodel/failures/tail_ice2"]={[0]=0}
+}
+function XPLMFindDataRef(name) return ice_refs[name] and name or nil end
+function dataref_table(name) return assert(ice_refs[name]) end
 function logMsg(s) messages[#messages+1]=s end
 function dataref(k,p,mode)
     assert(mode=="readonly")
@@ -30,18 +41,43 @@ function float_wnd_set_title(o,s) o.title=s end
 function float_wnd_destroy(o) o.destroyed=true;if o.close then _G[o.close]() end end
 function add_macro(n,s) macros[n]=s end
 function create_command(n,d,b,c,e) commands[n]=b end
-function do_often(s) assert(s=="UGWX02_tick()") end
+function do_often(s) assert(s=="UGWX03_tick()") end
 imgui={TextUnformatted=function() end,SliderFloat=function(k,v) return false,v end,Button=function() return false end}
 local oldfile=assert(io.open(SCRIPT_DIRECTORY.."/Universal_GA_Weather_Gauge.ini","w"))
 oldfile:write("alpha=0.95000\nred=0.05500\ngreen=0.07500\nblue=0.09500\n")
 oldfile:close()
-dofile(root.."/Universal_GA_Weather_Gauge_v0.2.lua")
+dofile(root.."/Universal_GA_Weather_Gauge_v0.3.lua")
 local function upvalue(fn,name)
     for i=1,50 do local k,v=debug.getupvalue(fn,i);if not k then break end;if k==name then return v end end
     error("missing upvalue "..name)
 end
-local weather=upvalue(UGWX02_draw,"weather")
-local components=upvalue(UGWX02_draw,"wind_components")
+local ice=upvalue(UGWX03_draw,"icing")
+local function checkice(temp,expected_carb,expected_air)
+    local carb,air=ice(temp);assert(carb==expected_carb and air==expected_air,carb.."/"..air)
+end
+checkice(7,"amber","grey")
+checkice(-5,"amber","amber")
+checkice(40,"grey","grey")
+ice_refs["sim/flightmodel/engine/ENGN_crbice"][1]=.02
+ice_refs["sim/flightmodel/failures/tail_ice2"][0]=.01
+checkice(40,"red","red")
+ice_refs["sim/flightmodel/engine/ENGN_crbice"][1]=0
+ice_refs["sim/flightmodel/failures/tail_ice2"][0]=nil
+checkice(40,"grey","unknown")
+ice_refs["sim/aircraft/prop/acf_en_type"][0]=1
+ice_refs["sim/aircraft/prop/acf_en_type"][1]=9
+checkice(7,"hidden","unknown")
+ice_refs["sim/aircraft/prop/acf_en_type"][0]=0
+ice_refs["sim/flightmodel/failures/tail_ice2"][0]=0
+local pressure=upvalue(UGWX03_draw,"pressure_text")
+local temp=upvalue(UGWX03_draw,"temperature_text")
+local q,u=pressure(1013.25,1);assert(q=="29.92" and u=="INHG")
+q,u=pressure(1013.2,0);assert(q=="1013.2" and u=="HPA")
+local a,b=temp(-10,0);assert(a=="-10*C" and b=="14*F")
+a,b=temp(-10,1);assert(a=="-10*C" and b==nil)
+a,b=temp(-10,2);assert(a=="14*F" and b==nil)
+local weather=upvalue(UGWX03_draw,"weather")
+local components=upvalue(UGWX03_draw,"wind_components")
 local function component(h,d,s,expected_h,expected_x)
     local a,b=components(h,d,s)
     assert(math.abs(a-expected_h)<.0001 and math.abs(b-expected_x)<.0001)
@@ -58,10 +94,10 @@ local ini=SCRIPT_DIRECTORY.."/Universal_GA_Weather_Gauge.ini"
 
 local hd,wd,ws,tc,q=weather()
 assert(hd==45 and wd==309 and math.abs(ws-19)<.01 and tc==-10 and q==1013.2)
-UGWX02_tick();UGWX02_tick()
-local f=assert(io.open(ini,"r"));local migrated=f:read("*a");f:close();assert(migrated:find("alpha=0.48000",1,true) and migrated:find("schema=2.00000",1,true))
+UGWX03_tick();UGWX03_tick()
+local f=assert(io.open(ini,"r"));local migrated=f:read("*a");f:close();assert(migrated:find("alpha=0.48000",1,true) and migrated:find("schema=3.00000",1,true))
 local w=windows[1];assert(w and w.d==2 and w.i==false)
-assert(refs.UGWX02_qnh=="sim/weather/aircraft/qnh_pas")
+assert(refs.UGWX03_qnh=="sim/weather/aircraft/qnh_pas")
 assert(#windows==1 and w.r-w.l==340 and w.t-w.b==410)
 assert(macros["GA Weather: Settings"] and commands["universal_ga/weather/toggle"])
 _G[w.draw](w,w.l,w.b);assert(draws>300)
@@ -76,19 +112,26 @@ for _,size in ipairs({{180,195},{1200,300},{300,1200},{2000,2000}}) do
     float_wnd_set_geometry(w,25,2100,25+size[1],2100-size[2]);_G[w.draw](w,w.l,w.b)
 end
 -- Calm, invalid and wrap-around values must render without exceptions.
-UGWX02_windms=0;UGWX02_heading=359.9;UGWX02_winddir=360;_G[w.draw](w,w.l,w.b)
-UGWX02_windms=-1;UGWX02_winddir=0/0;UGWX02_heading=nil;UGWX02_oat=math.huge;UGWX02_qnh=0
+UGWX03_windms=0;UGWX03_heading=359.9;UGWX03_winddir=360;_G[w.draw](w,w.l,w.b)
+UGWX03_windms=-1;UGWX03_winddir=0/0;UGWX03_heading=nil;UGWX03_oat=math.huge;UGWX03_qnh=0
 _G[w.draw](w,w.l,w.b)
-UGWX02_settings();assert(windows[2].i);UGWX02_settings_build()
+UGWX03_settings();assert(windows[2].i);UGWX03_settings_build()
 imgui.SliderFloat=function(k,v) if k=="alpha" then return true,.75 end;return false,v end
-UGWX02_settings_build();UGWX02_tick();UGWX02_tick()
-local cfg=assert(io.open(SCRIPT_DIRECTORY.."/Universal_GA_Weather_Gauge.ini","r"));local body=cfg:read("*a");cfg:close();assert(body:find("alpha=0.75000",1,true))
-UGWX02_reset_position();assert(w.r-w.l==340 and w.t-w.b==410)
-UGWX02_toggle();assert(w.destroyed)
-UGWX02_toggle();assert(windows[3] and not windows[3].destroyed)
-UGWX02_tick();UGWX02_tick()
+UGWX03_settings_build();UGWX03_tick();UGWX03_tick()
+imgui.Button=function(label) return label:match("^QNH:") or label:match("^OAT:") end
+UGWX03_settings_build()
+UGWX03_settings_build()
+UGWX03_settings_build()
+imgui.Button=function() return false end
+UGWX03_tick();UGWX03_tick()
+
+local cfg=assert(io.open(SCRIPT_DIRECTORY.."/Universal_GA_Weather_Gauge.ini","r"));local body=cfg:read("*a");cfg:close();assert(body:find("alpha=0.75000",1,true) and body:find("pressure=1.00000",1,true) and body:find("temperature=0.00000",1,true))
+UGWX03_reset_position();assert(w.r-w.l==340 and w.t-w.b==410)
+UGWX03_toggle();assert(w.destroyed)
+UGWX03_toggle();assert(windows[3] and not windows[3].destroyed)
+UGWX03_tick();UGWX03_tick()
 -- Reload uses saved geometry and preferences.
-local w2=windows[3];float_wnd_set_geometry(w2,77,600,477,105);UGWX02_tick();UGWX02_tick()
-dofile(root.."/Universal_GA_Weather_Gauge_v0.2.lua")
+local w2=windows[3];float_wnd_set_geometry(w2,77,600,477,105);UGWX03_tick();UGWX03_tick()
+dofile(root.."/Universal_GA_Weather_Gauge_v0.3.lua")
 assert(windows[4].l==77 and windows[4].t==600 and windows[4].r==477 and windows[4].b==105)
-print("PASS: component cardinal and diagonal maths, opacity migration, read-only bindings, callbacks, geometry move/resize, four extreme sizes, calm/invalid rendering, settings, saved geometry, toggle and reload ("..draws.." mock draw calls)")
+print("PASS: unit conversion and switching, icing state and applicability, component cardinal and diagonal maths, opacity migration, read-only bindings, callbacks, geometry move/resize, four extreme sizes, calm/invalid rendering, settings, saved geometry, toggle and reload ("..draws.." mock draw calls)")
