@@ -38,14 +38,6 @@ No executable, extra Lua module, telemetry bridge, internet request, API key or 
 
 Uses aircraft-local weather rather than regional layer arrays. Values are read on every gauge redraw. Manual weather works as well as X-Plane real weather. No simulator state is written. Invalid readings are shown as dashes, and missing heading/wind arrows are omitted. There is no independent weather quality or stale-data flag provided by the five selected datarefs.
 
-## Validation
-
-- Checked dataref names and units against [Laminar Research's XP12 weather documentation](https://developer.x-plane.com/article/weather-datarefs-in-x-plane-12/) and [XP12 aircraft dataref catalogue](https://xp-docs.xppython3.org/about-dataref/sim/weather/aircraft/?status=all).
-- Native window callbacks, geometry, mouse states, graphics module and ImGui sliders checked against the [FlyWithLua source and supplied examples](https://github.com/X-Friese/FlyWithLua), specifically `FLWIntegration.cpp`, `floating_wnd_new_XPLM_methods.lua`, `floating_wnd_reference_test.lua`, `graphics.lua` and `imgui_demo.lua`.
-- Lua syntax checked using TeX Live's Lua 5.3 compiler; source intentionally uses Lua 5.1-compatible syntax (FlyWithLua uses LuaJIT).
-- Mock tests exercise the binding contract, conversion maths, render callbacks, move/resize, four aspect ratios and extremes, calm/invalid values, settings, save/reload and toggling. Mocking does not validate native X-Plane mouse capture, actual alpha blending or visual appearance.
-- **Not yet run inside X-Plane.** Do not treat the tool as flight-critical avionics, and check `Log.txt` for errors or quarantined scripts. See TESTING.md.
-
 ## Feedback
 
 Please open a GitHub issue with X-Plane and FlyWithLua versions, OS, aircraft, a screenshot and relevant FlyWithLua or X-Plane log excerpts. Remove private paths or personal data. Suggestions and test results are welcome; pull requests are encouraged subject to the repository's licence.
