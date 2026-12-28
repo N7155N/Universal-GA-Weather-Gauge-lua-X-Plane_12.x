@@ -1,0 +1,26 @@
+# Simulator acceptance checklist — v0.1
+
+Static validation PASS, mock validation PASS. All simulator checks below are pending.
+
+1. Launch X-Plane 12 in a default aircraft with current FlyWithLua NG+; verify the gauge loads and no Lua quarantine or relevant errors appear.
+2. Set manual wind from 090° true, 19 kt. Compare local wind to DataRefTool if installed (the simulated effective wind may differ from the manually selected regional wind). Cyan tail must lie at E and point toward the centre; readout must match local wind.
+3. Turn aircraft north, east, south and west. Compare magenta heading bug to actual true heading. The centre aircraft icon must stay fixed and the compass rose must not turn.
+4. Set a known pressure, e.g. 1013.2 hPa; verify the gauge matches the local qnh_pas dataref divided by 100. Turn the cockpit BARO control; QNH must not change merely because the altimeter setting changes.
+5. Compare OAT to the dataref at two altitudes. Verify Celsius and Fahrenheit conversion. Test a calm or near-calm wind.
+6. Drag the gauge, then resize using the bottom-right grip, including narrow and wide aspect ratios. It should maintain circular geometry and legible proportional text; extreme sizes will necessarily limit legibility.
+7. Change opacity and RGB; test 95% default and 50% against cockpit background. The native driver must show actual alpha compositing. Test real weather as well as manual weather.
+8. Reload all scripts; confirm settings and last visible geometry were preserved. Test hide/show macro, command and reset position. Toggle and adjust repeatedly.
+9. Check with another GA aircraft and, if possible, Windows, macOS and Linux. Report any FPS impact, errors or interaction problems. VR/OS pop-out is outside v0.1 scope.
+10. Verify existing EHSI/telemetry scripts and aircraft systems are unaffected.
+
+## Repeat mock validation
+
+From repository root, with Lua 5.3 or compatible Lua installed:
+
+```sh
+TMP=$(mktemp -d)
+UGWX_TEST_DIR="$TMP" lua tests/mock_test.lua .
+rm -rf "$TMP"
+```
+
+The mocks do not reproduce X-Plane's plugin execution, rendering or mouse handling. In a TeX Live environment, `texlua` works in place of `lua`.
