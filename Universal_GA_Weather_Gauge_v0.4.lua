@@ -1,4 +1,4 @@
--- Universal GA Weather Gauge v0.3 Community Edition | X-Plane 12 / FlyWithLua NG+
+-- Universal GA Weather Gauge v0.4 Community Edition | X-Plane 12 / FlyWithLua NG+
 -- Original standalone, read-only simulator instrument.
 -- No telemetry, aircraft configuration, network or external library dependencies.
 if not SUPPORTS_FLOATING_WINDOWS then
@@ -45,7 +45,7 @@ for _,k in ipairs({"red","green","blue","alpha"}) do cfg[k]=clamp(cfg[k],0,1) en
 cfg.visible=cfg.visible==0 and 0 or 1
 local keys={"left","top","width","height","red","green","blue","alpha","visible","schema","pressure","temperature"}
 local function serialise()
-    local lines={"# Universal GA Weather Gauge v0.3"}
+    local lines={"# Universal GA Weather Gauge v0.4"}
     for _,k in ipairs(keys) do lines[#lines+1]=string.format("%s=%.5f",k,cfg[k]) end
     return table.concat(lines,"\n").."\n"
 end
@@ -73,11 +73,11 @@ local function save_config()
     else os.rename(path..".bak",path); logMsg(prefix.."Could not replace preferences.") end
 end
 -- FlyWithLua read-only bindings. All five are scalar floats, native XP12 datarefs.
-dataref("UGWX03_heading", "sim/flightmodel/position/true_psi", "readonly")
-dataref("UGWX03_winddir", "sim/weather/aircraft/wind_now_direction_degt", "readonly")
-dataref("UGWX03_windms", "sim/weather/aircraft/wind_now_speed_msc", "readonly")
-dataref("UGWX03_oat", "sim/weather/aircraft/temperature_ambient_deg_c", "readonly")
-dataref("UGWX03_qnh", "sim/weather/aircraft/qnh_pas", "readonly")
+dataref("UGWX04_heading", "sim/flightmodel/position/true_psi", "readonly")
+dataref("UGWX04_winddir", "sim/weather/aircraft/wind_now_direction_degt", "readonly")
+dataref("UGWX04_windms", "sim/weather/aircraft/wind_now_speed_msc", "readonly")
+dataref("UGWX04_oat", "sim/weather/aircraft/temperature_ambient_deg_c", "readonly")
+dataref("UGWX04_qnh", "sim/weather/aircraft/qnh_pas", "readonly")
 -- Optional icing refs must not break the core gauge if unavailable.
 -- FWL's dataref_table is only read here; no dataref writes.
 local function optional_ref(name)
@@ -139,10 +139,10 @@ local function direction(v)
     if finite(v) then return v%360 end
 end
 local function weather()
-    local speed = finite(UGWX03_windms) and UGWX03_windms>=0 and UGWX03_windms*1.94384449244 or nil
-    local t = finite(UGWX03_oat) and UGWX03_oat>-273.15 and UGWX03_oat<100 and UGWX03_oat or nil
-    local q = finite(UGWX03_qnh) and UGWX03_qnh>50000 and UGWX03_qnh<120000 and UGWX03_qnh/100 or nil
-    return direction(UGWX03_heading),direction(UGWX03_winddir),speed,t,q
+    local speed = finite(UGWX04_windms) and UGWX04_windms>=0 and UGWX04_windms*1.94384449244 or nil
+    local t = finite(UGWX04_oat) and UGWX04_oat>-273.15 and UGWX04_oat<100 and UGWX04_oat or nil
+    local q = finite(UGWX04_qnh) and UGWX04_qnh>50000 and UGWX04_qnh<120000 and UGWX04_qnh/100 or nil
+    return direction(UGWX04_heading),direction(UGWX04_winddir),speed,t,q
 end
 local function wind_components(hdg,wd,ws)
     if not finite(ws) or ws<0 then return nil,nil end
@@ -190,6 +190,59 @@ local function layout(w,h)
     local s=math.min(w/320,h/390)
     return s,(w-320*s)/2,(h-390*s)/2
 end
+-- Screen-independent label geometry. Text remains upright, on either side of
+-- the pointer; check its padded bounds against the aircraft and every rose label.
+local function wind_label_position(wd,str)
+    local a=math.rad(wd)
+    local ux,uy=math.sin(a),-math.cos(a)
+    local tx,ty=math.cos(a),math.sin(a)
+    local function overlaps(x,y,hx,hy,bx,by,bhx,bhy)
+        return math.abs(x-bx)<hx+bhx and math.abs(y-by)<hy+bhy
+    end
+    for _,height in ipairs({13,12,11,10,9,8}) do
+        local hx=(#str*6-2)*height/12+2
+        local hy=height/2+2
+        local tangent=math.abs(tx)*hx+math.abs(ty)*hy+13.5
+        for _,radius in ipairs({49,55,43,61,37,67,31,35,39,41,45,47,51,53,57,59,63,65,69}) do
+            for _,side in ipairs({1,-1}) do
+                local x=160+ux*radius+tx*tangent*side
+                local y=141+uy*radius+ty*tangent*side
+                local safe=(math.abs(x-160)+hx)^2+(math.abs(y-141)+hy)^2<=96^2
+                safe=safe and not overlaps(x,y,hx,hy,160,139,23,23)
+                if safe then
+                    for b=0,330,30 do
+                        local p=math.rad(b)
+                        local bx,by=160+81*math.sin(p),141-81*math.cos(p)
+                        if overlaps(x,y,hx,hy,bx,by,b%90==0 and 8 or 11,b%90==0 and 9 or 7) then
+                            safe=false;break
+                        end
+                    end
+                end
+                if safe then return x,y-height/2,height end
+            end
+        end
+    end
+end
+-- Cache the latest exact wind angle and string; pointer remains continuous.
+local last_label_angle,last_label_string,last_label_x,last_label_y,last_label_size
+local function label_position(wd,str)
+    if wd~=last_label_angle or str~=last_label_string then
+        last_label_angle,last_label_string=wd,str
+        last_label_x,last_label_y,last_label_size=wind_label_position(wd,str)
+    end
+    return last_label_x,last_label_y,last_label_size
+end
+-- Vector stroke geometry does not depend on hardware GL line-width support.
+-- Square end caps overlap adjacent segments, eliminating gaps on enlargement.
+local function stroke_quad(x1,y1,x2,y2,width)
+    local dx,dy=x2-x1,y2-y1
+    local len=math.sqrt(dx*dx+dy*dy)
+    if len==0 then return nil end
+    local ux,uy=dx/len*width/2,dy/len*width/2
+    local nx,ny=-uy,ux
+    return x1-ux+nx,y1-uy+ny,x1-ux-nx,y1-uy-ny,
+           x2+ux-nx,y2+uy-ny,x2+ux+nx,y2+uy+ny
+end
 local wnd,settings,gesture
 local function geometry(handle)
     local l,t,r,b=float_wnd_get_geometry(handle)
@@ -205,7 +258,7 @@ local function set_bounds(l,t,w,h)
 end
 -- Native undecorated window so there is no opaque X-Plane backing behind our alpha.
 -- Native callback coordinates are bottom-left; gauge design is top-left.
-function UGWX03_draw(handle,x,y)
+function UGWX04_draw(handle,x,y)
     local l,t,r,b=geometry(handle)
     if not l then return end
     local w,h=r-l,t-b
@@ -228,12 +281,18 @@ function UGWX03_draw(handle,x,y)
     local function txt(str,cx,top,height,col,align)
         local k=height/6; local span=(#str*6-2)*k
         local start=align=="left" and cx or (align=="right" and cx-span or cx-span/2)
-        colour(col); G.set_width(math.max(1,height*.12*s))
+        colour(col)
+        local width=math.max(1,height*.14*s)
         for i=1,#str do
             local g=glyph[str:sub(i,i)] or glyph["-"]
             for _,v in ipairs(g) do
                 local px=start+(i-1)*6*k
-                G.draw_line(X(px+v[1]*k),Y(top+v[2]*k),X(px+v[3]*k),Y(top+v[4]*k))
+                local ax,ay,bx,by,cx,cy,dx,dy=stroke_quad(
+                    X(px+v[1]*k),Y(top+v[2]*k),X(px+v[3]*k),Y(top+v[4]*k),width)
+                if ax then
+                    G.draw_triangle(ax,ay,bx,by,cx,cy)
+                    G.draw_triangle(ax,ay,cx,cy,dx,dy)
+                end
             end
         end
     end
@@ -333,6 +392,18 @@ function UGWX03_draw(handle,x,y)
         local shade={.03,.08,.12}
         poly({ax,ay,px,py,bx,by,ax,ay},shade,4)
         tri(ax,ay,bx,by,px,py,cyan)
+        local str=string.format("%d KT",round(ws))
+        local lx,ly,lh=label_position(wd,str)
+        if lx then txt(str,lx,ly,lh,cyan)
+        else
+            -- Rare extreme-value fallback: fixed lower inner rose, no overlap
+            -- with the aircraft marker; no numeric truncation.
+            txt(str,160,189,10,cyan)
+        end
+    elseif ws and ws<.5 then
+        txt("0 KT",160,184,12,cyan)
+    elseif ws then
+        txt(string.format("%d KT",round(ws)),160,184,12,cyan)
     end
     -- Fixed aircraft index, separate from the actual-heading bug.
     poly({160,119,160,157},white,2.7)
@@ -374,7 +445,7 @@ function UGWX03_draw(handle,x,y)
     for i=1,3 do local a=grip*i/3;G.draw_line(x+w-a,y+2,x+w-2,y+a) end
     G.set_width(1);G.set_color(1,1,1,1)
 end
-function UGWX03_click(handle,x,y,state)
+function UGWX04_click(handle,x,y,state)
     local l,t,r,b=geometry(handle)
     if not l then return end
     if state==1 then
@@ -388,7 +459,7 @@ function UGWX03_click(handle,x,y,state)
         else set_bounds(gesture.l+dx,gesture.t+dy,gesture.r-gesture.l,gesture.t-gesture.b) end
     elseif state==3 then gesture=nil;capture();save_config() end
 end
-function UGWX03_closed()
+function UGWX04_closed()
     wnd=nil;gesture=nil;cfg.visible=0;save_config()
 end
 local function open_gauge()
@@ -396,26 +467,26 @@ local function open_gauge()
     wnd=float_wnd_create(cfg.width,cfg.height,2,false)
     if not wnd then logMsg(prefix.."Cannot create gauge."); return end
     set_bounds(cfg.left,cfg.top,cfg.width,cfg.height)
-    float_wnd_set_ondraw(wnd,"UGWX03_draw")
-    float_wnd_set_onclick(wnd,"UGWX03_click")
-    float_wnd_set_onclose(wnd,"UGWX03_closed")
+    float_wnd_set_ondraw(wnd,"UGWX04_draw")
+    float_wnd_set_onclick(wnd,"UGWX04_click")
+    float_wnd_set_onclose(wnd,"UGWX04_closed")
     cfg.visible=1
 end
-function UGWX03_toggle()
+function UGWX04_toggle()
     if wnd then
         capture();local old=wnd;wnd=nil;gesture=nil;cfg.visible=0
         float_wnd_destroy(old)
     else open_gauge() end
     save_config()
 end
-function UGWX03_reset_position()
+function UGWX04_reset_position()
     local screen_h=finite(SCREEN_HIGHT) and SCREEN_HIGHT or 800
     cfg.left=50;cfg.top=math.min(650,screen_h-30);cfg.width=340;cfg.height=410
     if not wnd then open_gauge() else set_bounds(cfg.left,cfg.top,cfg.width,cfg.height) end
     capture();save_config()
 end
 -- Separate native-decorated settings window; the instrument remains uncluttered.
-function UGWX03_settings_build()
+function UGWX04_settings_build()
     imgui.TextUnformatted("Frosted glass tint and opacity")
     local changed,v
     for _,k in ipairs({"red","green","blue","alpha"}) do
@@ -432,35 +503,35 @@ function UGWX03_settings_build()
     if imgui.Button("Default colours") then
         for _,k in ipairs({"red","green","blue","alpha"}) do cfg[k]=defaults[k] end
     end
-    if imgui.Button("Reset gauge position and size") then UGWX03_reset_position() end
+    if imgui.Button("Reset gauge position and size") then UGWX04_reset_position() end
     imgui.TextUnformatted("Drag gauge to move; bottom-right grip to resize.")
-    imgui.TextUnformatted("Wind components use actual heading; L/R = wind from left/right.")
-    imgui.TextUnformatted("Amber = temperature caution; red = simulated accumulation.")
-    imgui.TextUnformatted("Grey slash = unknown; carb symbol hidden if not applicable.")
+    imgui.TextUnformatted("Components use actual heading. L/R = wind from left/right.")
+    imgui.TextUnformatted("Amber: temperature caution. Red: simulated ice.")
+    imgui.TextUnformatted("Grey slash: unknown. Carb hidden if not applicable.")
     imgui.TextUnformatted("Preferences save automatically.")
 end
-function UGWX03_settings_closed() settings=nil;save_config() end
-function UGWX03_settings()
+function UGWX04_settings_closed() settings=nil;save_config() end
+function UGWX04_settings()
     if settings then return end
     settings=float_wnd_create(440,325,1,true)
     if settings then
         float_wnd_set_title(settings,"GA Weather - Settings")
-        float_wnd_set_imgui_builder(settings,"UGWX03_settings_build")
-        float_wnd_set_onclose(settings,"UGWX03_settings_closed")
+        float_wnd_set_imgui_builder(settings,"UGWX04_settings_build")
+        float_wnd_set_onclose(settings,"UGWX04_settings_closed")
     end
 end
 local pending=nil
-function UGWX03_tick()
+function UGWX04_tick()
     capture()
     local body=serialise()
     if body==pending and not gesture then save_config() end
     pending=body
 end
-add_macro("GA Weather: Show / hide","UGWX03_toggle()")
-add_macro("GA Weather: Settings","UGWX03_settings()")
-add_macro("GA Weather: Reset position","UGWX03_reset_position()")
-create_command("universal_ga/weather/toggle","GA Weather: Show / hide","UGWX03_toggle()","","")
-create_command("universal_ga/weather/settings","GA Weather: Settings","UGWX03_settings()","","")
-do_often("UGWX03_tick()")
+add_macro("GA Weather: Show / hide","UGWX04_toggle()")
+add_macro("GA Weather: Settings","UGWX04_settings()")
+add_macro("GA Weather: Reset position","UGWX04_reset_position()")
+create_command("universal_ga/weather/toggle","GA Weather: Show / hide","UGWX04_toggle()","","")
+create_command("universal_ga/weather/settings","GA Weather: Settings","UGWX04_settings()","","")
+do_often("UGWX04_tick()")
 if cfg.visible==1 then open_gauge() end
-logMsg(prefix.."v0.3 loaded; read-only XP12 local weather.")
+logMsg(prefix.."v0.4 loaded; read-only XP12 local weather.")
