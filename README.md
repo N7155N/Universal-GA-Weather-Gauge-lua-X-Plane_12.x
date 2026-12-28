@@ -1,14 +1,14 @@
-# Universal GA Weather Gauge v0.4 – Community Edition
+# Universal GA Weather Gauge v0.4.1 – Community Edition
 
 A standalone read-only weather instrument for X-Plane 12 and FlyWithLua NG+.
-**Public test build v0.4**. v0.4 simulator visual check pending.
+**Public test build v0.4.1**. v0.4.1 simulator visual check pending.
 
 ## Install
 
 1. Install a current X-Plane 12-compatible version of FlyWithLua NG+ that supports floating windows.
-2. If upgrading, remove or move the old v0.1, v0.2 or v0.3 Lua script out of Scripts first (do not load both versions). Keep the existing .ini preferences.
+2. If upgrading, remove or move the old v0.1, v0.2, v0.3 or v0.4 Lua script out of Scripts first (do not load both versions). Keep the existing .ini preferences.
 3. Extract the distribution (or choose **Code → Download ZIP** on GitHub).
-4. Copy **only** `Universal_GA_Weather_Gauge_v0.4.lua` into:
+4. Copy **only** `Universal_GA_Weather_Gauge_v0.4.1.lua` into:
    `X-Plane 12/Resources/plugins/FlyWithLua/Scripts/`.
 5. Start X-Plane or use Plugins → FlyWithLua → Reload all Lua script files.
 6. The instrument opens on first run. If hidden, use Plugins → FlyWithLua → FlyWithLua Macros → **GA Weather: Show / hide**.
@@ -22,7 +22,7 @@ No executable, extra Lua module, telemetry bridge, internet request, API key or 
 - Aircraft-relative headwind or tailwind and crosswind components are displayed in knots. XWIND L/R means wind **from** the aircraft's left/right, not drift direction. Components are based on actual true heading and effective wind, not track or a selected autopilot heading.
 - QNH (selectable hPa or inHg in Settings) is taken from local simulator weather, independent of your altimeter setting. This is not station pressure or a separate airport METAR feed.
 - OAT is local ambient temperature at flight altitude, rounded to whole degrees Celsius and Fahrenheit; Settings cycles both, Celsius only, or Fahrenheit only.
-- Drag anywhere within the gauge to move. Drag its lower-right grip to resize. All gauge markings, text and symbols scale together without distorting the compass. Text strokes are filled vector shapes rather than hardware-dependent OpenGL line widths. Very small windows still have physical legibility limits. Aspect ratio preserved with background-filled margins.
+- Drag anywhere within the gauge to move. Drag its lower-right grip to resize. All gauge markings, text and symbols scale together without distorting the compass. The simulator-proven v0.3 vector line glyph rendering is restored after the v0.4 filled-stroke text regression. Font height, spacing and requested line width scale proportionally; actual stroke thickness still depends on the graphics driver. Very small windows still have physical legibility limits. Aspect ratio preserved with background-filled margins.
 - **GA Weather: Settings** opens separate RGB and opacity sliders; default background opacity is 48%. The frosted-glass appearance is simulated with a translucent gradient and fine rim, without scenery blur. Old 95% defaults automatically migrate to 48%; other saved opacity values are kept. Pressure and temperature choices, colour, opacity and window geometry are saved automatically to `Universal_GA_Weather_Gauge.ini` beside the Lua script.
 - Assign keyboard or joystick buttons to `universal_ga/weather/toggle` and `universal_ga/weather/settings` if desired.
 - If the window is off-screen, use **GA Weather: Reset position**. To reset every preference, close X-Plane and delete only this gauge's .ini, .ini.bak and .ini.tmp if present.
