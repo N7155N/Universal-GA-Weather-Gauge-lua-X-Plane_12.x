@@ -1,9 +1,7 @@
-# v0.5.0 Community beta — build validation
-- Source: frozen v0.4.2 standalone release from this project; original Lua included in rollback/ (SHA-256 below).
-- Only scope: selectable compass orientation, selected heading/course read-only inputs and display, two persisted preferences and two scalable clickable controls. Existing weather calculations, icing, typography, window geometry and pressure/temperature controls retained.
-- Native XP12 inputs: true_psi, mag_psi, heading_dial_deg_mag_pilot, HSI_source_select_pilot, hsi_obs_deg_mag_pilot. Magnetic selected values become true using (selected + actual true − actual magnetic) modulo 360. No dataref writes. Pilot HSI OBS is not GPS DTK. Third-party aircraft may not expose native values correctly.
-- Lua 5.3 syntax PASS; existing mock suite PASS; 1,440 wind-label cases PASS; 1,440 full heading/mode/source draw cases PASS, including actual bug, arrow, selected marker and original aircraft geometry. Scaled click tests across five sizes, missing inputs, positive/negative variation and preference reload PASS.
-- Actual FlyWithLua/X-Plane runtime, rendering, source synchronization and FPS are not simulator-tested. Public beta only. LAB installation and rollback instructions included.
-- Original internal callback IDs preserved, never install two versions simultaneously.
-7dda4641ad4745b0b499d1155f765086834dc2da8f465f9ab34e3a99e03d1b16  rollback/Universal_GA_Weather_Gauge_v0.4.2.lua
-5362172f6068f794ca39db06c1fa0f6a25a42abb3ccdfb66ab48cbcc011fcee7  Universal_GA_Weather_Gauge_v0.5.0.lua
+# v0.5.1 — Community release
+Baseline: v0.5.0 published beta (f55fb7910694f1aa468a06023f2a27f54d6a9e87), preserved in rollback/.
+Change: header reads NORTH TRUE when fixed north-up, HDG TRUE when heading-up, and retains TN FALLBACK when actual heading is unavailable in HDG mode. Source comparison confirms only this display line and version strings changed.
+Lua 5.3 syntax and full existing regression suite passed, including 1,440 wind label cases, 1,440 heading/mode/source draw cases and settings/mouse checks. Font design width of NORTH TRUE is about 61 units within the 76-unit space between the buttons. Full actual simulator acceptance has not been independently verified.
+No changes to heading/course conversions, wind acquisition, geometry, datarefs, configuration keys, callbacks or source selection. Published at the maintainer’s request; prior beta branch and rollback source retained. No LIVE installation modified.
+5362172f6068f794ca39db06c1fa0f6a25a42abb3ccdfb66ab48cbcc011fcee7  rollback/Universal_GA_Weather_Gauge_v0.5.0.lua
+61b5955e8d5a18a943a73d26bb08767bc234dcf14cbec9fd3f938c7455ad1d0c  Universal_GA_Weather_Gauge_v0.5.1.lua
