@@ -1,32 +1,91 @@
-# Universal GA Weather Gauge v0.5.1 – Community Edition
+# Universal GA Weather Gauge — Community Edition v0.5.1
 
-A standalone read-only weather instrument for X-Plane 12 and FlyWithLua NG+.
-**Community Edition v0.5.1** — released 1 January 2027. Static and mock checks passed; maintainer confirmed v0.5.1 works perfectly in X-Plane on 1 January 2027. Cross-aircraft and endurance checks remain recommended. See LAB_INSTALL_AND_ROLLBACK.md.
+**Know the wind at a glance.** See exactly where the wind is coming from, how much headwind, tailwind or crosswind your aircraft is experiencing, and how that wind relates to your actual heading, autopilot heading or selected navigation course.
 
-## Install
+Universal GA Weather Gauge is a lightweight, standalone weather instrument for **X-Plane 12**. Its scalable frosted-glass display gives you the essential local weather information in one compact, movable cockpit window — ideal for general aviation, cross-country flights and approach preparation.
 
-1. Install a current X-Plane 12-compatible version of FlyWithLua NG+ that supports floating windows.
-2. If upgrading, remove or move the previous Weather Gauge Lua script (including v0.4.1) out of Scripts first (do not load both versions). Keep the existing .ini preferences.
-3. Extract the distribution (or choose **Code → Download ZIP** on GitHub).
+No external executable, telemetry bridge, online weather account or aircraft modifications are required. The gauge reads native X-Plane datarefs and never changes aircraft systems.
+
+## Highlights
+
+- Switch between **true north-up (TN)** and **heading-up (HDG)** compass views.
+- Compare actual aircraft heading with selected **autopilot heading (AP HDG)** or native HSI **course (CRS)**.
+- Cyan wind pointer and total wind speed, plus aircraft-relative headwind, tailwind and crosswind.
+- Local QNH in hPa or inHg, and outside air temperature in °C or °F.
+- Carburettor and airframe icing advisory symbols.
+- Fully scalable vector text and graphics, movable window and customisable colour and opacity.
+- Settings and window position remembered between flights.
+
+**What's new in v0.5.1:** the compass now explicitly identifies its reference as NORTH TRUE or HDG TRUE. This builds on the rotating aircraft symbol, heading-up display and selectable navigation marker introduced in v0.4.2–v0.5.0.
+
+## Installation
+
+1. Install a current X-Plane 12-compatible **FlyWithLua NG+** version with floating-window support, if you do not already have it.
+2. Download the distribution from GitHub (or select **Code → Download ZIP**) and extract it outside X-Plane.
+3. If upgrading, move your old Weather Gauge Lua script outside the Scripts directory. Keep the existing `Universal_GA_Weather_Gauge.ini` preferences.
 4. Copy **only** `Universal_GA_Weather_Gauge_v0.5.1.lua` into:
-   `X-Plane 12/Resources/plugins/FlyWithLua/Scripts/`.
-5. Start X-Plane or use Plugins → FlyWithLua → Reload all Lua script files.
-6. The instrument opens on first run. If hidden, use Plugins → FlyWithLua → FlyWithLua Macros → **GA Weather: Show / hide**.
 
-No executable, extra Lua module, telemetry bridge, internet request, API key or modification to aircraft files is required. FlyWithLua's bundled graphics and ImGui are used. Supports normal 2D in-simulator windows; VR and OS pop-out windows are not implemented.
+   ```text
+   X-Plane 12/Resources/plugins/FlyWithLua/Scripts/
+   ```
 
-## Use
+5. Start X-Plane, or select **Plugins → FlyWithLua → Reload all Lua script files**. The gauge opens on first run.
 
-- Click **TN / HDG** to toggle between a fixed true-north rose and heading-up (true heading at the top). In TN mode the central aircraft rotates; in HDG mode the aircraft stays upright. The header explicitly shows NORTH TRUE or HDG TRUE (TN FALLBACK if heading is unavailable). All bearings remain true-referenced and the wind pointer rotates with the rose. The magenta bug always indicates actual true heading. Click **AP HDG / CRS** to choose the amber outlined selected AP heading or amber arrow for pilot HSI selected OBS/course. Missing native inputs hide the selected marker. If actual heading is unavailable, the rose falls back to TN and heading markers are omitted. Both display choices persist.
-- A long filled cyan triangular wind pointer enters the compass from the wind's source direction, pointing inward to show airflow. The rose uses degrees true in either orientation. Cyan total wind speed in knots is shown beside the triangle, upright and positioned to avoid the compass labels and aircraft symbol. Calm wind below 0.5 kt suppresses the arrow and shows 0 KT and zero components.
-- Aircraft-relative headwind or tailwind and crosswind components are displayed in knots. XWIND L/R means wind **from** the aircraft's left/right, not drift direction. Components are based on actual true heading and effective wind, not track or a selected autopilot heading.
-- QNH (selectable hPa or inHg in Settings) is taken from local simulator weather, independent of your altimeter setting. This is not station pressure or a separate airport METAR feed.
-- OAT is local ambient temperature at flight altitude, rounded to whole degrees Celsius and Fahrenheit; Settings cycles both, Celsius only, or Fahrenheit only.
-- Drag outside the two mode buttons to move. Drag its lower-right grip to resize. All gauge markings, text and symbols scale together without distorting the compass. The simulator-proven v0.3 vector line glyph rendering is restored after the v0.4 filled-stroke text regression. Font height, spacing and requested line width scale proportionally; actual stroke thickness still depends on the graphics driver. Very small windows still have physical legibility limits. Aspect ratio preserved with background-filled margins.
-- **GA Weather: Settings** opens separate RGB and opacity sliders; default background opacity is 48%. The frosted-glass appearance is simulated with a translucent gradient and fine rim, without scenery blur. Old 95% defaults automatically migrate to 48%; other saved opacity values are kept. Pressure and temperature choices, colour, opacity and window geometry are saved automatically to `Universal_GA_Weather_Gauge.ini` beside the Lua script.
-- Assign keyboard or joystick buttons to `universal_ga/weather/toggle` and `universal_ga/weather/settings` if desired.
-- If the window is off-screen, use **GA Weather: Reset position**. To reset every preference, close X-Plane and delete only this gauge's .ini, .ini.bak and .ini.tmp if present.
-- Uninstall: remove the gauge's Lua file and its own preference files, then reload scripts.
+Do not install the rollback Lua or test scripts into the simulator. For a reversible LAB installation see [LAB installation and rollback](LAB_INSTALL_AND_ROLLBACK.md).
+
+## How to use
+
+### 1. Choose the compass orientation
+
+| Click the left button | What happens |
+|---|---|
+| **TN** — NORTH TRUE | Compass stays north-up; the central aircraft symbol rotates with actual true heading. |
+| **HDG** — HDG TRUE | Aircraft symbol stays upright; the compass and wind pointer rotate relative to actual heading. |
+
+Both modes retain a true-north directional reference. If actual heading becomes unavailable in heading-up mode, the rose falls back to north-up and displays TN FALLBACK.
+
+### 2. Choose the navigation marker
+
+Click the right button to switch between **AP HDG** and **CRS**.
+
+| Marker | Meaning |
+|---|---|
+| Magenta filled bug | Actual aircraft true heading |
+| Amber outline bug (AP HDG) | Selected pilot autopilot heading, converted to true |
+| Amber arrow (CRS) | Selected pilot HSI OBS/course, converted to true |
+| Cyan triangular pointer | Wind from its source direction, pointing inward with the airflow |
+
+The selected course is not GPS desired track or bearing to the next waypoint. Missing selected-heading/course inputs cause the amber marker to be hidden. The buttons change the gauge display only; they do not set the aircraft's heading or course.
+
+### 3. Read the weather
+
+- **Wind speed:** total effective wind speed in knots beside the cyan arrow. Calm wind below 0.5 kt shows 0 KT and no arrow.
+- **HEADWIND / TAILWIND:** wind component along the actual aircraft heading.
+- **XWIND L / R:** crosswind component coming from the aircraft's left or right, not its drift direction.
+- **QNH:** local simulator weather pressure, independent of your cockpit altimeter setting.
+- **OAT:** ambient air temperature at the aircraft's current flight altitude.
+- **Icing symbols:** upper-left carburettor Venturi and upper-right airframe snowflake. Amber is a temperature-only caution, red indicates monitored simulated ice, grey indicates no monitored indication, and slashed grey indicates missing information. These are simulator advisories, not ice forecasts or real-world flight guidance.
+
+### 4. Move, resize and customise
+
+Drag the gauge outside its two buttons to move it. Drag the lower-right grip to resize; the compass and all lettering scale proportionally. Choose a size suitable for your display.
+
+Open **Plugins → FlyWithLua → FlyWithLua Macros → GA Weather: Settings** to adjust background colour and opacity (48% default), switch QNH between hPa and inHg, or cycle OAT between Celsius, Fahrenheit and both. The frosted-glass effect uses a translucent gradient rather than scenery blur.
+
+Other macros:
+
+- **GA Weather: Show / hide** — toggle visibility.
+- **GA Weather: Reset position** — recover an off-screen gauge.
+
+Optional joystick or keyboard commands: `universal_ga/weather/toggle` and `universal_ga/weather/settings`.
+
+Display choices, geometry, colour, opacity and units save automatically to `Universal_GA_Weather_Gauge.ini` beside the Lua script. To reset all preferences, close X-Plane and remove only this gauge's .ini, .ini.bak and .ini.tmp files if present. To uninstall, remove its Lua script and own preference files, then reload scripts.
+
+## Compatibility and release status
+
+Designed for X-Plane 12 and FlyWithLua NG+ in normal 2D in-simulator windows. VR and OS pop-out windows are not implemented. Manual and real weather both use the aircraft-local simulator conditions. Aircraft with custom avionics may not mirror all heading/course selections into the native datarefs.
+
+v0.5.1 was confirmed working in X-Plane by the maintainer on 1 January 2027. Lua syntax and 2,880 representative mock geometry/rendering cases passed. Further aircraft-specific, cross-platform and endurance testing is welcome. See [testing checklist](TESTING.md), [changelog](CHANGELOG.md) and [build validation](BUILD_VALIDATION.md).
 
 ## Data sources and units
 
@@ -56,7 +115,7 @@ Wind components: relative angle = wind-from true bearing − true heading; headw
 - Simulator-only advisory: follow the aircraft manual, never use the gauge as real-world operational guidance. Optional icing refs are read-only in this script, separately from the existing weather refs.
 - References: [CAA Piston Engine Icing](https://www.caa.co.uk/media/j5omfigm/ssl-14_piston-engine-icing.pdf), [X-Plane icing](https://developer.x-plane.com/article/the-x-plane-anti-and-de-ice-systems/), [X-Plane tail icing](https://xp-docs.xppython3.org/article/airframe-and-tail-anti-ice-and-de-icing-boots/).
 
-Uses aircraft-local weather rather than regional layer arrays. Values are read on every gauge redraw. Manual weather works as well as X-Plane real weather. No simulator state is written. Invalid readings are shown as dashes, and missing heading/wind arrows are omitted. There is no independent weather quality or stale-data flag provided by the five selected datarefs.
+Uses aircraft-local weather rather than regional layer arrays. Values are read on every gauge redraw. Manual weather works as well as X-Plane real weather. No simulator state is written. Invalid readings are shown as dashes, and missing heading/wind arrows are omitted. There is no independent weather quality or stale-data flag provided by the weather datarefs.
 
 ## Feedback
 
