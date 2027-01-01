@@ -1,14 +1,14 @@
-# Universal GA Weather Gauge v0.4.1 – Community Edition
+# Universal GA Weather Gauge v0.5.0 – Community Edition
 
 A standalone read-only weather instrument for X-Plane 12 and FlyWithLua NG+.
-**Public test build v0.4.1**. v0.4.1 simulator visual check pending.
+**Public beta v0.5.0** — simulator validation pending; test in LAB before LIVE. See LAB_INSTALL_AND_ROLLBACK.md.
 
 ## Install
 
 1. Install a current X-Plane 12-compatible version of FlyWithLua NG+ that supports floating windows.
-2. If upgrading, remove or move the old v0.1, v0.2, v0.3 or v0.4 Lua script out of Scripts first (do not load both versions). Keep the existing .ini preferences.
+2. If upgrading, remove or move the previous Weather Gauge Lua script (including v0.4.1) out of Scripts first (do not load both versions). Keep the existing .ini preferences.
 3. Extract the distribution (or choose **Code → Download ZIP** on GitHub).
-4. Copy **only** `Universal_GA_Weather_Gauge_v0.4.1.lua` into:
+4. Copy **only** `Universal_GA_Weather_Gauge_v0.5.0.lua` into:
    `X-Plane 12/Resources/plugins/FlyWithLua/Scripts/`.
 5. Start X-Plane or use Plugins → FlyWithLua → Reload all Lua script files.
 6. The instrument opens on first run. If hidden, use Plugins → FlyWithLua → FlyWithLua Macros → **GA Weather: Show / hide**.
@@ -17,12 +17,12 @@ No executable, extra Lua module, telemetry bridge, internet request, API key or 
 
 ## Use
 
-- A fixed true-north compass rose; magenta bug = actual true aircraft heading (not selected autopilot heading).
-- A long filled cyan triangular wind pointer enters the compass from the wind's source direction, pointing inward to show airflow. The rose uses degrees true. Cyan total wind speed in knots is shown beside the triangle, upright and positioned to avoid the compass labels and aircraft symbol. Calm wind below 0.5 kt suppresses the arrow and shows 0 KT and zero components.
+- Click **TN / HDG** to toggle between a fixed true-north rose and heading-up (true heading at the top). In TN mode the central aircraft rotates; in HDG mode the aircraft stays upright. All bearings remain true-referenced and the wind pointer rotates with the rose. The magenta bug always indicates actual true heading. Click **AP HDG / CRS** to choose the amber outlined selected AP heading or amber arrow for pilot HSI selected OBS/course. Missing native inputs hide the selected marker. If actual heading is unavailable, the rose falls back to TN and heading markers are omitted. Both display choices persist.
+- A long filled cyan triangular wind pointer enters the compass from the wind's source direction, pointing inward to show airflow. The rose uses degrees true in either orientation. Cyan total wind speed in knots is shown beside the triangle, upright and positioned to avoid the compass labels and aircraft symbol. Calm wind below 0.5 kt suppresses the arrow and shows 0 KT and zero components.
 - Aircraft-relative headwind or tailwind and crosswind components are displayed in knots. XWIND L/R means wind **from** the aircraft's left/right, not drift direction. Components are based on actual true heading and effective wind, not track or a selected autopilot heading.
 - QNH (selectable hPa or inHg in Settings) is taken from local simulator weather, independent of your altimeter setting. This is not station pressure or a separate airport METAR feed.
 - OAT is local ambient temperature at flight altitude, rounded to whole degrees Celsius and Fahrenheit; Settings cycles both, Celsius only, or Fahrenheit only.
-- Drag anywhere within the gauge to move. Drag its lower-right grip to resize. All gauge markings, text and symbols scale together without distorting the compass. The simulator-proven v0.3 vector line glyph rendering is restored after the v0.4 filled-stroke text regression. Font height, spacing and requested line width scale proportionally; actual stroke thickness still depends on the graphics driver. Very small windows still have physical legibility limits. Aspect ratio preserved with background-filled margins.
+- Drag outside the two mode buttons to move. Drag its lower-right grip to resize. All gauge markings, text and symbols scale together without distorting the compass. The simulator-proven v0.3 vector line glyph rendering is restored after the v0.4 filled-stroke text regression. Font height, spacing and requested line width scale proportionally; actual stroke thickness still depends on the graphics driver. Very small windows still have physical legibility limits. Aspect ratio preserved with background-filled margins.
 - **GA Weather: Settings** opens separate RGB and opacity sliders; default background opacity is 48%. The frosted-glass appearance is simulated with a translucent gradient and fine rim, without scenery blur. Old 95% defaults automatically migrate to 48%; other saved opacity values are kept. Pressure and temperature choices, colour, opacity and window geometry are saved automatically to `Universal_GA_Weather_Gauge.ini` beside the Lua script.
 - Assign keyboard or joystick buttons to `universal_ga/weather/toggle` and `universal_ga/weather/settings` if desired.
 - If the window is off-screen, use **GA Weather: Reset position**. To reset every preference, close X-Plane and delete only this gauge's .ini, .ini.bak and .ini.tmp if present.
@@ -33,10 +33,16 @@ No executable, extra Lua module, telemetry bridge, internet request, API key or 
 | Display | X-Plane 12 scalar dataref | Conversion |
 |---|---|---|
 | Actual heading | `sim/flightmodel/position/true_psi` | degrees true, normalized to 0–359.999… |
+| Actual magnetic heading | `sim/flightmodel/position/mag_psi` | True minus magnetic heading gives local conversion |
+| Selected AP heading | `sim/cockpit2/autopilot/heading_dial_deg_mag_pilot` | magnetic + local conversion → true |
+| Pilot HSI source | `sim/cockpit2/radios/actuators/HSI_source_select_pilot` | NAV1/NAV2/GPS1/GPS2 (0–3) |
+| Pilot HSI selected course | `sim/cockpit2/radios/actuators/hsi_obs_deg_mag_pilot` | magnetic + local conversion → true |
 | Wind direction | `sim/weather/aircraft/wind_now_direction_degt` | degrees true, from; shown by cyan arrow |
 | Wind speed | `sim/weather/aircraft/wind_now_speed_msc` | m/s × 1.94384449244 |
 | OAT | `sim/weather/aircraft/temperature_ambient_deg_c` | °F = °C × 9/5 + 32 |
 | QNH | `sim/weather/aircraft/qnh_pas` | Pa ÷ 100 = hPa |
+
+CRS uses the native pilot HSI OBS output, not GPS desired track, bearing-to-waypoint or FMC course. Add-on avionics that do not mirror their settings into native X-Plane datarefs may show a different or unavailable value.
 
 Wind components: relative angle = wind-from true bearing − true heading; headwind = speed × cos(relative angle), tailwind is negative headwind, crosswind = speed × sin(relative angle), positive from the right. Display values are rounded to the nearest knot.
 

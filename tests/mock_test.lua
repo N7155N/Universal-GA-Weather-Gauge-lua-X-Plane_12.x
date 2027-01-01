@@ -7,6 +7,11 @@ local refs,windows,macros,commands={},{},{},{}
 local messages={}
 local vals={true_psi=45,wind_now_direction_degt=309,wind_now_speed_msc=9.774,temperature_ambient_deg_c=-10,qnh_pas=101320}
 local ice_refs={
+ ["sim/flightmodel/position/mag_psi"]={[0]=35},
+ ["sim/cockpit2/autopilot/heading_dial_deg_mag_pilot"]={[0]=90},
+ ["sim/cockpit2/radios/actuators/HSI_source_select_pilot"]={[0]=0},
+ ["sim/cockpit2/radios/actuators/hsi_obs_deg_mag_pilot"]={[0]=180},
+
  ["sim/aircraft/engine/acf_num_engines"]={[0]=2},
  ["sim/aircraft/prop/acf_en_type"]={[0]=0,[1]=0},
  ["sim/flightmodel/engine/ENGN_crbice"]={[0]=0,[1]=0},
@@ -46,7 +51,7 @@ imgui={TextUnformatted=function() end,SliderFloat=function(k,v) return false,v e
 local oldfile=assert(io.open(SCRIPT_DIRECTORY.."/Universal_GA_Weather_Gauge.ini","w"))
 oldfile:write("alpha=0.95000\nred=0.05500\ngreen=0.07500\nblue=0.09500\n")
 oldfile:close()
-dofile(root.."/Universal_GA_Weather_Gauge_v0.4.1.lua")
+dofile(root.."/Universal_GA_Weather_Gauge_v0.5.0.lua")
 local function upvalue(fn,name)
     for i=1,50 do local k,v=debug.getupvalue(fn,i);if not k then break end;if k==name then return v end end
     error("missing upvalue "..name)
@@ -144,6 +149,93 @@ UGWX041_toggle();assert(windows[3] and not windows[3].destroyed)
 UGWX041_tick();UGWX041_tick()
 -- Reload uses saved geometry and preferences.
 local w2=windows[3];float_wnd_set_geometry(w2,77,600,477,105);UGWX041_tick();UGWX041_tick()
-dofile(root.."/Universal_GA_Weather_Gauge_v0.4.1.lua")
+dofile(root.."/Universal_GA_Weather_Gauge_v0.5.0.lua")
 assert(windows[4].l==77 and windows[4].t==600 and windows[4].r==477 and windows[4].b==105)
 print("PASS: unit conversion and switching, icing state and applicability, component cardinal and diagonal maths, opacity migration, read-only bindings, callbacks, geometry move/resize, four extreme sizes, calm/invalid rendering, settings, saved geometry, toggle and reload ("..draws.." mock draw calls)")
+
+-- Navigation and orientation tests with the genuine optional-input mock proxies.
+local draw=UGWX041_draw
+local selected=upvalue(draw,"selected_true")
+local offset=upvalue(draw,"rose_offset")
+local cfg=upvalue(draw,"cfg")
+local navmag=ice_refs["sim/flightmodel/position/mag_psi"]
+local navhdg=ice_refs["sim/cockpit2/autopilot/heading_dial_deg_mag_pilot"]
+local hsi=ice_refs["sim/cockpit2/radios/actuators/HSI_source_select_pilot"]
+local obs=ice_refs["sim/cockpit2/radios/actuators/hsi_obs_deg_mag_pilot"]
+local click=UGWX041_click
+local w=windows[4]
+assert(cfg.rose==0 and cfg.marker==0)
+assert(selected(45)==100 and offset(45)==0)
+navmag[0]=350;navhdg[0]=355;assert(selected(5)==10)
+navmag[0]=10;navhdg[0]=5;assert(selected(350)==345)
+navhdg[0]=nil;assert(selected(350)==nil);navhdg[0]=90
+navmag[0]=nil;assert(selected(45)==nil);navmag[0]=35
+assert(selected(nil)==nil)
+local function localpos(dx,dy,w,h)
+    local s=math.min(w/320,h/390)
+    return (w-320*s)/2+dx*s,h-(h-390*s)/2-dy*s
+end
+for _,size in ipairs({{180,195},{340,410},{1200,300},{300,1200},{2000,2000}}) do
+    local width,height=table.unpack(size)
+    float_wnd_set_geometry(w,25,2100,25+width,2100-height)
+    local x,y=localpos(96,31,width,height)
+    local m,n=localpos(224,31,width,height)
+    local orig=cfg.rose
+    click(w,x,y,1);click(w,x,y,2);click(w,x,y,3)
+    assert(cfg.rose==1-orig)
+    assert(w.r-w.l==width and w.t-w.b==height and w.l==25 and w.t==2100)
+    click(w,x,y,1);click(w,m,n,3);assert(cfg.rose==1-orig and cfg.marker==0)
+    click(w,m,n,1);click(w,m,n,3);assert(cfg.marker==1)
+    for source=0,3 do hsi[0]=source;obs[0]=source*40;assert(selected(45)==source*40+10) end
+    hsi[0]=4;assert(selected(45)==nil);hsi[0]=nil;assert(selected(45)==nil);hsi[0]=0
+    obs[0]=nil;assert(selected(45)==nil);obs[0]=180
+    assert(offset(90)==(cfg.rose==1 and 90 or 0) and offset(nil)==0)
+    click(w,m,n,1);click(w,m,n,3);assert(cfg.marker==0)
+end
+-- Draw with unique colors to measure real geometry, not merely helper return values.
+local triangles,strokes,labels={}, {}, {}
+local color
+local g={set_color=graphics.set_color,draw_triangle=graphics.draw_triangle,draw_line=graphics.draw_line}
+graphics.set_color=function(r,g1,b,a) color={r,g1,b,a};g.set_color(r,g1,b,a) end
+graphics.draw_triangle=function(...) triangles[#triangles+1]={color,{...}};g.draw_triangle(...) end
+graphics.draw_line=function(...) strokes[#strokes+1]={color,{...}};g.draw_line(...) end
+float_wnd_set_geometry(w,0,390,320,0)
+UGWX041_windms=10;UGWX041_winddir=90;UGWX041_oat=7;UGWX041_qnh=101325
+local function near(a,b) return math.abs(a-b)<1e-7 end
+local function polar(a,r) return 160+r*math.sin(math.rad(a)),249+r*math.cos(math.rad(a)) end
+local function check_point(seq,col,x,y)
+    for _,item in ipairs(seq) do
+        local c,p=item[1],item[2]
+        if near(c[1],col[1]) and near(c[2],col[2]) and near(c[3],col[3]) then
+            for i=1,#p,2 do if near(p[i],x) and near(p[i+1],y) then return true end end
+        end
+    end
+    return false
+end
+for mode=0,1 do
+ cfg.rose=mode
+ for marker=0,1 do
+  cfg.marker=marker
+  for hdg=0,359 do
+    UGWX041_heading=hdg;navmag[0]=(hdg-10)%360;navhdg[0]=100;obs[0]=200;hsi[0]=0
+    triangles,strokes={},{}
+    draw(w,0,0)
+    local o=mode==1 and hdg or 0
+    local x,y=polar(hdg-o,91)
+    assert(check_point(triangles,{.96,.33,.86},x,y),"actual bug")
+    x,y=polar(90-o,29);assert(check_point(triangles,{.32,.88,.98},x,y),"wind tip")
+    x,y=polar(hdg-o,22);assert(check_point(strokes,{.97,.99,1},x,y),"aircraft nose")
+    x,y=polar((marker==0 and 110 or 210)-o,88)
+    assert(check_point(strokes,{1,.70,.18},x,y),"selected marker")
+  end
+ end
+end
+-- Missing heading falls back to true north and omits both heading markers.
+UGWX041_heading=nil;triangles,strokes={},{};draw(w,0,0)
+local x,y=polar(90,29);assert(check_point(triangles,{.32,.88,.98},x,y))
+for _,item in ipairs(triangles) do assert(not near(item[1][1],.96) or not near(item[1][2],.33)) end
+cfg.rose=1;cfg.marker=1;UGWX041_tick();UGWX041_tick()
+dofile(root.."/Universal_GA_Weather_Gauge_v0.5.0.lua")
+local restored=upvalue(UGWX041_draw,"cfg")
+assert(restored.rose==1 and restored.marker==1)
+print("PASS: 1,440 complete heading/mode/source draw cases; magnetic conversion, active HSI, missing refs, five window sizes, click/release isolation, settings persistence")

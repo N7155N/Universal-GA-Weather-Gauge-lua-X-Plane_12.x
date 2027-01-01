@@ -1,0 +1,212 @@
+--- v0.4.2.lua
++++ v0.5.0.lua
+@@ -1,4 +1,4 @@
+--- Universal GA Weather Gauge v0.4.2 Community Edition | X-Plane 12 / FlyWithLua NG+
++-- Universal GA Weather Gauge v0.5.0 Community Edition | X-Plane 12 / FlyWithLua NG+
+ -- Original standalone, read-only simulator instrument.
+ -- No telemetry, aircraft configuration, network or external library dependencies.
+ if not SUPPORTS_FLOATING_WINDOWS then
+@@ -9,7 +9,7 @@
+ local G = graphics
+ local prefix = "[GA Weather] "
+ local path = SCRIPT_DIRECTORY .. "/Universal_GA_Weather_Gauge.ini"
+-local defaults = {left=100, top=650, width=340, height=410, red=.17, green=.23, blue=.29, alpha=.48, visible=1, schema=3, pressure=0, temperature=0}
++local defaults = {left=100, top=650, width=340, height=410, red=.17, green=.23, blue=.29, alpha=.48, visible=1, schema=3, pressure=0, temperature=0, rose=0, marker=0}
+ local cfg = {}
+ for k,v in pairs(defaults) do cfg[k]=v end
+ local function finite(v) return type(v)=="number" and v==v and v~=math.huge and v~=-math.huge end
+@@ -39,13 +39,15 @@
+ cfg.schema=3
+ cfg.pressure=cfg.pressure==1 and 1 or 0
+ cfg.temperature=clamp(round(cfg.temperature),0,2)
++cfg.rose=cfg.rose==1 and 1 or 0
++cfg.marker=cfg.marker==1 and 1 or 0
+ cfg.left=round(clamp(cfg.left,-32000,32000)); cfg.top=round(clamp(cfg.top,-32000,32000))
+ cfg.width=round(clamp(cfg.width,180,2000)); cfg.height=round(clamp(cfg.height,195,2000))
+ for _,k in ipairs({"red","green","blue","alpha"}) do cfg[k]=clamp(cfg[k],0,1) end
+ cfg.visible=cfg.visible==0 and 0 or 1
+-local keys={"left","top","width","height","red","green","blue","alpha","visible","schema","pressure","temperature"}
++local keys={"left","top","width","height","red","green","blue","alpha","visible","schema","pressure","temperature","rose","marker"}
+ local function serialise()
+-    local lines={"# Universal GA Weather Gauge v0.4.2"}
++    local lines={"# Universal GA Weather Gauge v0.5.0"}
+     for _,k in ipairs(keys) do lines[#lines+1]=string.format("%s=%.5f",k,cfg[k]) end
+     return table.concat(lines,"\n").."\n"
+ end
+@@ -91,6 +93,11 @@
+     local ok,v=pcall(function() return t[i or 0] end)
+     if ok and finite(v) then return v end
+ end
++-- Optional read-only navigation inputs. Do not write through dataref_table proxies.
++local magnetic_heading=optional_ref("sim/flightmodel/position/mag_psi")
++local ap_heading=optional_ref("sim/cockpit2/autopilot/heading_dial_deg_mag_pilot")
++local hsi_source=optional_ref("sim/cockpit2/radios/actuators/HSI_source_select_pilot")
++local hsi_obs=optional_ref("sim/cockpit2/radios/actuators/hsi_obs_deg_mag_pilot")
+ local engine_count=optional_ref("sim/aircraft/engine/acf_num_engines")
+ local engine_type=optional_ref("sim/aircraft/prop/acf_en_type")
+ local carb_ice=optional_ref("sim/flightmodel/engine/ENGN_crbice")
+@@ -138,6 +145,33 @@
+ local function direction(v)
+     if finite(v) then return v%360 end
+ end
++-- Use the aircraft's simultaneous true and magnetic heading to derive variation.
++-- CRS is the native pilot HSI selected OBS, not GPS desired track or bearing.
++local function selected_true(hdg)
++    local mag=direction(value(magnetic_heading))
++    if not hdg or not mag then return nil end
++    local selected
++    if cfg.marker==0 then selected=direction(value(ap_heading))
++    else
++        local source=value(hsi_source)
++        if source~=0 and source~=1 and source~=2 and source~=3 then return nil end
++        selected=direction(value(hsi_obs))
++    end
++    if selected then return direction(selected+hdg-mag) end
++end
++local function rose_offset(hdg)
++    return cfg.rose==1 and hdg or 0
++end
++-- Gauge design-space hit rectangles, also used by the renderer.
++local buttons={{70,23,122,40,"rose"},{198,23,250,40,"marker"}}
++local function button_at(x,y,w,h)
++    local s=math.min(w/320,h/390)
++    local ox,oy=(w-320*s)/2,(h-390*s)/2
++    local dx,dy=(x-ox)/s,(h-y-oy)/s
++    for _,b in ipairs(buttons) do
++        if dx>=b[1] and dx<=b[3] and dy>=b[2] and dy<=b[4] then return b[5] end
++    end
++end
+ local function weather()
+     local speed = finite(UGWX041_windms) and UGWX041_windms>=0 and UGWX041_windms*1.94384449244 or nil
+     local t = finite(UGWX041_oat) and UGWX041_oat>-273.15 and UGWX041_oat<100 and UGWX041_oat or nil
+@@ -288,8 +322,10 @@
+             line(px,py,nx,ny,col,width); px,py=nx,ny
+         end
+     end
++    local hdg,wd,ws,tc,q=weather()
++    local offset=rose_offset(hdg)
+     local function polar(a,radius)
+-        local theta=math.rad(a)
++        local theta=math.rad(a-offset)
+         return 160+radius*math.sin(theta),141-radius*math.cos(theta)
+     end
+     XPLMSetGraphicsState(0,0,0,1,1,0,0)
+@@ -312,7 +348,15 @@
+     G.draw_line(x,y+1,x+w,y+1)
+     -- Fixed aspect compass; unused space remains the selected background.
+     txt("GA WEATHER",160,11,10,white)
+-    txt("TRUE",160,26,7,muted)
++    local amber=cfg.red*.2126+cfg.green*.7152+cfg.blue*.0722>.48 and {.55,.29,.02} or {1,.70,.18}
++    txt(cfg.rose==1 and not hdg and "TN FALLBACK" or "TRUE",160,26,7,muted)
++    for _,b in ipairs(buttons) do
++        local x1,y1,x2,y2,key=b[1],b[2],b[3],b[4],b[5]
++        local col=key=="marker" and amber or border
++        poly({x1,y1,x2,y1,x2,y2,x1,y2,x1,y1},col,1)
++        local label=key=="rose" and (cfg.rose==0 and "TN" or "HDG") or (cfg.marker==0 and "AP HDG" or "CRS")
++        txt(label,(x1+x2)/2,y1+4,8,col)
++    end
+     circle(160,141,106,border,1.4)
+     for a=0,355,5 do
+         local len=a%30==0 and 10 or (a%10==0 and 6 or 3)
+@@ -326,7 +370,6 @@
+         local height=card[a] and 13 or 9
+         txt(label,px,py-height/2,height,white)
+     end
+-    local hdg,wd,ws,tc,q=weather()
+     local carb,air=icing(tc)
+     local palette={amber={1,.70,.18},red={1,.23,.22},grey={.50,.57,.63},unknown={.45,.50,.55}}
+     local function ice_symbol(state,cx,carburettor)
+@@ -361,13 +404,33 @@
+     ice_symbol(air,286,false)
+     if hdg then
+         local function bug(p,q1)
+-            local a=math.rad(hdg)
++            local a=math.rad(hdg-offset)
+             return 160+p*math.cos(a)-q1*math.sin(a),141+p*math.sin(a)+q1*math.cos(a)
+         end
+         local ax,ay=bug(-8,-106);local bx,by=bug(8,-106);local cx,cy=bug(8,-99)
+         local dx,dy=bug(0,-91);local ex,ey=bug(-8,-99)
+         tri(ax,ay,bx,by,cx,cy,pink);tri(ax,ay,cx,cy,ex,ey,pink);tri(ex,ey,cx,cy,dx,dy,pink)
+     end
++    -- Selected HDG outline or CRS arrow, distinct from the filled actual-heading bug.
++    local selected=selected_true(hdg)
++    if selected then
++        local a=math.rad(selected-offset)
++        local ca,sa=math.cos(a),math.sin(a)
++        local function marker_poly(points)
++            for i=1,#points,2 do
++                local dx,dy=points[i],points[i+1]
++                points[i],points[i+1]=160+dx*ca-dy*sa,141+dx*sa+dy*ca
++            end
++            poly(points,amber,1.7)
++        end
++        if cfg.marker==0 then
++            marker_poly({-12,-106,12,-106,12,-98,0,-88,-12,-98,-12,-106})
++        else
++            -- Wider arrow shoulders retain shape even at the same bearing as actual HDG.
++            marker_poly({-12,-94,0,-107,12,-94})
++            marker_poly({0,-107,0,-88})
++        end
++    end
+     -- Tail in the FROM sector, point inward (direction of airflow).
+     if wd and ws and ws>=.5 then
+         local px,py=polar(wd,29)
+@@ -377,7 +440,7 @@
+         poly({ax,ay,px,py,bx,by,ax,ay},shade,4)
+         tri(ax,ay,bx,by,px,py,cyan)
+         local str=string.format("%d KT",round(ws))
+-        local lx,ly,lh=label_position(wd,str)
++        local lx,ly,lh=label_position((wd-offset)%360,str)
+         if lx then txt(str,lx,ly,lh,cyan)
+         else
+             -- Rare extreme-value fallback: fixed lower inner rose, no overlap
+@@ -392,7 +455,7 @@
+     -- Rotate the original aircraft strokes about the fixed true-north rose centre.
+     -- No heading available: omit the directional symbol, as with the heading bug.
+     if hdg then
+-        local a=math.rad(hdg)
++        local a=math.rad(hdg-offset)
+         local c,sin_a=math.cos(a),math.sin(a)
+         local function aircraft_poly(points,width)
+             for i=1,#points,2 do
+@@ -446,14 +509,25 @@
+     if not l then return end
+     if state==1 then
+         local w,h=r-l,t-b
++        local button=button_at(x,y,w,h)
++        if button then
++            gesture={kind="button",key=button}
++            return
++        end
+         gesture={kind=(x>=w-22 and y<=22) and "resize" or "move",
+                  sx=l+x,sy=b+y,l=l,t=t,r=r,b=b}
+     elseif state==2 and gesture then
++        if gesture.kind=="button" then return end
+         local dx=l+x-gesture.sx;local dy=b+y-gesture.sy
+         if gesture.kind=="resize" then
+             set_bounds(gesture.l,gesture.t,clamp(gesture.r-gesture.l+dx,180,2000),clamp(gesture.t-gesture.b-dy,195,2000))
+         else set_bounds(gesture.l+dx,gesture.t+dy,gesture.r-gesture.l,gesture.t-gesture.b) end
+-    elseif state==3 then gesture=nil;capture();save_config() end
++    elseif state==3 then
++        if gesture and gesture.kind=="button" and button_at(x,y,r-l,t-b)==gesture.key then
++            cfg[gesture.key]=1-cfg[gesture.key]
++        end
++        gesture=nil;capture();save_config()
++    end
+ end
+ function UGWX041_closed()
+     wnd=nil;gesture=nil;cfg.visible=0;save_config()
+@@ -500,6 +574,7 @@
+         for _,k in ipairs({"red","green","blue","alpha"}) do cfg[k]=defaults[k] end
+     end
+     if imgui.Button("Reset gauge position and size") then UGWX041_reset_position() end
++    imgui.TextUnformatted("Click TN/HDG and AP HDG/CRS on the gauge to change display modes.")
+     imgui.TextUnformatted("Drag gauge to move; bottom-right grip to resize.")
+     imgui.TextUnformatted("Components use actual heading. L/R = wind from left/right.")
+     imgui.TextUnformatted("Amber: temperature caution. Red: simulated ice.")
+@@ -530,4 +605,4 @@
+ create_command("universal_ga/weather/settings","GA Weather: Settings","UGWX041_settings()","","")
+ do_often("UGWX041_tick()")
+ if cfg.visible==1 then open_gauge() end
+-logMsg(prefix.."v0.4.2 loaded; read-only XP12 local weather.")
++logMsg(prefix.."v0.5.0 loaded; read-only XP12 local weather.")
