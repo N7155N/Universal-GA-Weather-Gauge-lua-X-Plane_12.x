@@ -1,4 +1,4 @@
--- Universal GA Weather Gauge v0.5.0 Community Edition | X-Plane 12 / FlyWithLua NG+
+-- Universal GA Weather Gauge v0.5.2 Community Edition | X-Plane 12 / FlyWithLua NG+
 -- Original standalone, read-only simulator instrument.
 -- No telemetry, aircraft configuration, network or external library dependencies.
 if not SUPPORTS_FLOATING_WINDOWS then
@@ -47,7 +47,7 @@ for _,k in ipairs({"red","green","blue","alpha"}) do cfg[k]=clamp(cfg[k],0,1) en
 cfg.visible=cfg.visible==0 and 0 or 1
 local keys={"left","top","width","height","red","green","blue","alpha","visible","schema","pressure","temperature","rose","marker"}
 local function serialise()
-    local lines={"# Universal GA Weather Gauge v0.5.0"}
+    local lines={"# Universal GA Weather Gauge v0.5.2"}
     for _,k in ipairs(keys) do lines[#lines+1]=string.format("%s=%.5f",k,cfg[k]) end
     return table.concat(lines,"\n").."\n"
 end
@@ -267,6 +267,41 @@ local function label_position(wd,str)
     return last_label_x,last_label_y,last_label_size
 end
 local wnd,settings,gesture
+-- Hidden, session-only Northern Lights tribute. Uses wall-clock seconds,
+-- independent of simulated time, aircraft data and the saved preferences.
+local title_clicks,title_first,tribute_until=0,nil,nil
+local function reset_title_clicks()
+    title_clicks,title_first=0,nil
+end
+local function title_hit(x,y,w,h)
+    local s,ox,oy=layout(w,h)
+    local dx,dy=(x-ox)/s,(h-y-oy)/s
+    return dx>=105 and dx<=215 and dy>=7 and dy<=22
+end
+local function count_title_click()
+    local now=os.time()
+    if not title_first or now<title_first or now-title_first>2 then
+        title_clicks,title_first=0,now
+    end
+    title_clicks=title_clicks+1
+    if title_clicks==3 then
+        tribute_until=now+5
+        reset_title_clicks()
+    end
+end
+local function tribute_visible()
+    if not tribute_until then return false end
+    local now=os.time()
+    if now>=tribute_until or now<tribute_until-5 then
+        tribute_until=nil
+        return false
+    end
+    return true
+end
+local function clear_tribute()
+    reset_title_clicks()
+    tribute_until=nil
+end
 local function geometry(handle)
     local l,t,r,b=float_wnd_get_geometry(handle)
     if finite(l) and finite(t) and finite(r) and finite(b) and r>l and t>b then return l,t,r,b end
@@ -347,9 +382,21 @@ function UGWX041_draw(handle,x,y)
     G.draw_line(x+w-1,y,x+w-1,y+h)
     G.draw_line(x,y+1,x+w,y+1)
     -- Fixed aspect compass; unused space remains the selected background.
-    txt("GA WEATHER",160,11,10,white)
+    if tribute_visible() then
+        -- Same title area, with small original four-point stars and a contrasting
+        -- aurora tint. No changes below the header; no extra hit targets.
+        local aurora=.2126*cfg.red+.7152*cfg.green+.0722*cfg.blue>.48
+            and {.04,.37,.32} or {.36,1,.77}
+        txt("NORTHERN LIGHTS EDITION",160,12,7.5,aurora)
+        for _,cx in ipairs({65,255}) do
+            poly({cx,7,cx+1.5,13,cx+6,15,cx+1.5,16.5,cx,22,
+                  cx-1.5,16.5,cx-6,15,cx-1.5,13,cx,7},aurora,1)
+        end
+    else
+        txt("GA WEATHER",160,11,10,white)
+    end
     local amber=cfg.red*.2126+cfg.green*.7152+cfg.blue*.0722>.48 and {.55,.29,.02} or {1,.70,.18}
-    txt(cfg.rose==1 and not hdg and "TN FALLBACK" or "TRUE",160,26,7,muted)
+    txt(cfg.rose==1 and (hdg and "HDG TRUE" or "TN FALLBACK") or "NORTH TRUE",160,26,7,muted)
     for _,b in ipairs(buttons) do
         local x1,y1,x2,y2,key=b[1],b[2],b[3],b[4],b[5]
         local col=key=="marker" and amber or border
@@ -511,25 +558,39 @@ function UGWX041_click(handle,x,y,state)
         local w,h=r-l,t-b
         local button=button_at(x,y,w,h)
         if button then
+            reset_title_clicks()
             gesture={kind="button",key=button}
             return
         end
+        local title=title_hit(x,y,w,h)
+        if not title then reset_title_clicks() end
         gesture={kind=(x>=w-22 and y<=22) and "resize" or "move",
-                 sx=l+x,sy=b+y,l=l,t=t,r=r,b=b}
+                 sx=l+x,sy=b+y,l=l,t=t,r=r,b=b,title=title}
     elseif state==2 and gesture then
         if gesture.kind=="button" then return end
         local dx=l+x-gesture.sx;local dy=b+y-gesture.sy
+        if gesture.title and (dx~=0 or dy~=0) then
+            gesture.title=false
+            reset_title_clicks()
+        end
         if gesture.kind=="resize" then
             set_bounds(gesture.l,gesture.t,clamp(gesture.r-gesture.l+dx,180,2000),clamp(gesture.t-gesture.b-dy,195,2000))
         else set_bounds(gesture.l+dx,gesture.t+dy,gesture.r-gesture.l,gesture.t-gesture.b) end
     elseif state==3 then
         if gesture and gesture.kind=="button" and button_at(x,y,r-l,t-b)==gesture.key then
             cfg[gesture.key]=1-cfg[gesture.key]
+        elseif gesture and gesture.kind=="move" and gesture.title then
+            if title_hit(x,y,r-l,t-b) and l+x==gesture.sx and b+y==gesture.sy then
+                count_title_click()
+            else
+                reset_title_clicks()
+            end
         end
         gesture=nil;capture();save_config()
     end
 end
 function UGWX041_closed()
+    clear_tribute()
     wnd=nil;gesture=nil;cfg.visible=0;save_config()
 end
 local function open_gauge()
@@ -544,6 +605,7 @@ local function open_gauge()
 end
 function UGWX041_toggle()
     if wnd then
+        clear_tribute()
         capture();local old=wnd;wnd=nil;gesture=nil;cfg.visible=0
         float_wnd_destroy(old)
     else open_gauge() end
@@ -605,4 +667,4 @@ create_command("universal_ga/weather/toggle","GA Weather: Show / hide","UGWX041_
 create_command("universal_ga/weather/settings","GA Weather: Settings","UGWX041_settings()","","")
 do_often("UGWX041_tick()")
 if cfg.visible==1 then open_gauge() end
-logMsg(prefix.."v0.5.0 loaded; read-only XP12 local weather.")
+logMsg(prefix.."v0.5.2 loaded; read-only XP12 local weather.")

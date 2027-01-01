@@ -51,7 +51,7 @@ imgui={TextUnformatted=function() end,SliderFloat=function(k,v) return false,v e
 local oldfile=assert(io.open(SCRIPT_DIRECTORY.."/Universal_GA_Weather_Gauge.ini","w"))
 oldfile:write("alpha=0.95000\nred=0.05500\ngreen=0.07500\nblue=0.09500\n")
 oldfile:close()
-dofile(root.."/Universal_GA_Weather_Gauge_v0.5.1.lua")
+dofile(root.."/Universal_GA_Weather_Gauge_v0.5.2.lua")
 local function upvalue(fn,name)
     for i=1,50 do local k,v=debug.getupvalue(fn,i);if not k then break end;if k==name then return v end end
     error("missing upvalue "..name)
@@ -149,7 +149,7 @@ UGWX041_toggle();assert(windows[3] and not windows[3].destroyed)
 UGWX041_tick();UGWX041_tick()
 -- Reload uses saved geometry and preferences.
 local w2=windows[3];float_wnd_set_geometry(w2,77,600,477,105);UGWX041_tick();UGWX041_tick()
-dofile(root.."/Universal_GA_Weather_Gauge_v0.5.1.lua")
+dofile(root.."/Universal_GA_Weather_Gauge_v0.5.2.lua")
 assert(windows[4].l==77 and windows[4].t==600 and windows[4].r==477 and windows[4].b==105)
 print("PASS: unit conversion and switching, icing state and applicability, component cardinal and diagonal maths, opacity migration, read-only bindings, callbacks, geometry move/resize, four extreme sizes, calm/invalid rendering, settings, saved geometry, toggle and reload ("..draws.." mock draw calls)")
 
@@ -235,7 +235,64 @@ UGWX041_heading=nil;triangles,strokes={},{};draw(w,0,0)
 local x,y=polar(90,29);assert(check_point(triangles,{.32,.88,.98},x,y))
 for _,item in ipairs(triangles) do assert(not near(item[1][1],.96) or not near(item[1][2],.33)) end
 cfg.rose=1;cfg.marker=1;UGWX041_tick();UGWX041_tick()
-dofile(root.."/Universal_GA_Weather_Gauge_v0.5.1.lua")
+dofile(root.."/Universal_GA_Weather_Gauge_v0.5.2.lua")
 local restored=upvalue(UGWX041_draw,"cfg")
 assert(restored.rose==1 and restored.marker==1)
 print("PASS: 1,440 complete heading/mode/source draw cases; magnetic conversion, active HSI, missing refs, five window sizes, click/release isolation, settings persistence")
+
+-- Northern Lights tribute: deterministic wall-clock and real draw-colour tests.
+local real_time=os.time
+local clock=100
+os.time=function() return clock end
+local w=upvalue(UGWX041_toggle,"wnd")
+local draw,click=UGWX041_draw,UGWX041_click
+local visible=upvalue(draw,"tribute_visible")
+local cfg=upvalue(draw,"cfg")
+local function titleclick(w)
+    local x,y=localpos(160,15,w.r-w.l,w.t-w.b)
+    click(w,x,y,1);click(w,x,y,3)
+end
+local function has_aurora(w)
+    strokes={};draw(w,0,0)
+    for _,item in ipairs(strokes) do
+        local c=item[1]
+        if near(c[1],.36) and near(c[2],1) and near(c[3],.77) then return true end
+        if near(c[1],.04) and near(c[2],.37) and near(c[3],.32) then return true end
+    end
+    return false
+end
+for _,size in ipairs({{180,195},{340,410},{1200,300},{300,1200},{2000,2000}}) do
+    local width,height=table.unpack(size)
+    float_wnd_set_geometry(w,25,2100,25+width,2100-height)
+    assert(not has_aurora(w))
+    titleclick(w);assert(not visible());titleclick(w);assert(not visible())
+    titleclick(w);assert(visible() and has_aurora(w))
+    assert(w.l==25 and w.t==2100 and w.r-w.l==width and w.t-w.b==height)
+    clock=clock+4;assert(visible())
+    clock=clock+1;assert(not visible() and not has_aurora(w))
+end
+-- Slow clicks do not accumulate.
+titleclick(w);clock=clock+3;titleclick(w);titleclick(w);assert(not visible())
+-- A real move from the title must still move the window, and breaks the click sequence.
+local x,y=localpos(160,15,w.r-w.l,w.t-w.b)
+local old_l,old_t=w.l,w.t
+click(w,x,y,1);click(w,x+25,y+20,2);click(w,x,y,3)
+assert(w.l==old_l+25 and w.t==old_t+20)
+titleclick(w);titleclick(w);assert(not visible())
+-- A normal mode button breaks the sequence and still toggles.
+local x,y=localpos(96,31,w.r-w.l,w.t-w.b)
+local rose=cfg.rose
+click(w,x,y,1);click(w,x,y,3);assert(cfg.rose==1-rose)
+titleclick(w);assert(not visible())
+-- Release away from original title point cannot be a click.
+local x,y=localpos(160,15,w.r-w.l,w.t-w.b)
+click(w,x,y,1);click(w,x+10,y,3)
+titleclick(w);titleclick(w);assert(not visible())
+titleclick(w);assert(visible())
+-- Both contrast palettes, without persisting a tribute flag.
+cfg.red,cfg.green,cfg.blue=.1,.2,.3;assert(has_aurora(w))
+cfg.red,cfg.green,cfg.blue=.9,.9,.9;assert(has_aurora(w))
+UGWX041_toggle();assert(not visible())
+UGWX041_toggle();w=upvalue(UGWX041_toggle,"wnd");assert(not visible() and not has_aurora(w))
+os.time=real_time
+print("PASS: hidden triple-click across five sizes, title rendering, 5-second timeout, slow clicks, drag, release, mode button, two contrast palettes and hide/show reset")

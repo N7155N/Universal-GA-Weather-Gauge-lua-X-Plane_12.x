@@ -1,4 +1,4 @@
-# Universal GA Weather Gauge — Community Edition v0.5.1
+# Universal GA Weather Gauge — Community Edition v0.5.2
 
 **Know the wind at a glance.** See exactly where the wind is coming from, how much headwind, tailwind or crosswind your aircraft is experiencing, and how that wind relates to your actual heading, autopilot heading or selected navigation course.
 
@@ -16,14 +16,14 @@ No external executable, telemetry bridge, online weather account or aircraft mod
 - Fully scalable vector text and graphics, movable window and customisable colour and opacity.
 - Settings and window position remembered between flights.
 
-**What's new in v0.5.1:** the compass now explicitly identifies its reference as NORTH TRUE or HDG TRUE. This builds on the rotating aircraft symbol, heading-up display and selectable navigation marker introduced in v0.4.2–v0.5.0.
+**What's new in v0.5.2:** a small cosmetic refinement. All flight and weather functionality is unchanged from v0.5.1.
 
 ## Installation
 
 1. Install a current X-Plane 12-compatible **FlyWithLua NG+** version with floating-window support, if you do not already have it.
 2. Download the distribution from GitHub (or select **Code → Download ZIP**) and extract it outside X-Plane.
 3. If upgrading, move your old Weather Gauge Lua script outside the Scripts directory. Keep the existing `Universal_GA_Weather_Gauge.ini` preferences.
-4. Copy **only** `Universal_GA_Weather_Gauge_v0.5.1.lua` into:
+4. Copy **only** `Universal_GA_Weather_Gauge_v0.5.2.lua` into:
 
    ```text
    X-Plane 12/Resources/plugins/FlyWithLua/Scripts/
@@ -85,7 +85,7 @@ Display choices, geometry, colour, opacity and units save automatically to `Univ
 
 Designed for X-Plane 12 and FlyWithLua NG+ in normal 2D in-simulator windows. VR and OS pop-out windows are not implemented. Manual and real weather both use the aircraft-local simulator conditions. Aircraft with custom avionics may not mirror all heading/course selections into the native datarefs.
 
-v0.5.1 was confirmed working in X-Plane by the maintainer on 1 January 2027. Lua syntax and 2,880 representative mock geometry/rendering cases passed. Further aircraft-specific, cross-platform and endurance testing is welcome. See [testing checklist](TESTING.md), [changelog](CHANGELOG.md) and [build validation](BUILD_VALIDATION.md).
+v0.5.2 was confirmed working in X-Plane by the maintainer on 1 January 2027. Lua syntax and 2,880 representative mock geometry/rendering cases passed, together with additional interaction tests. Further aircraft-specific, cross-platform and endurance testing is welcome. See [testing checklist](TESTING.md), [changelog](CHANGELOG.md) and [build validation](BUILD_VALIDATION.md).
 
 ## Data sources and units
 

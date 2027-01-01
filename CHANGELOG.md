@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.2 — Community Edition (1 January 2027)
+
+- Small cosmetic refinement; no changes to aircraft, navigation, weather or saved settings.
+- Maintainer confirmed successful X-Plane operation.
+
 ## v0.5.1 — Community Edition (1 January 2027)
 
 - Clarify reference: NORTH TRUE in TN mode, HDG TRUE in HDG mode, TN FALLBACK when actual heading is missing.

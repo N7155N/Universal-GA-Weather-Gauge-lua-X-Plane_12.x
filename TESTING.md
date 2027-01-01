@@ -1,6 +1,6 @@
-# Simulator acceptance checklist — v0.5.1
+# Simulator acceptance checklist — v0.5.2
 
-Static Lua 5.3 syntax validation PASS; original mock regression PASS, including 1,440 representative wind-label geometry cases. New orientation/source rendering regression PASS (1,440 complete draw cases). Maintainer confirmed successful simulator operation on 1 January 2027. The detailed checklist remains available for independent, aircraft-specific and cross-platform testing.
+Static Lua 5.3 syntax validation PASS; original mock regression PASS, including 1,440 representative wind-label geometry cases. New orientation/source rendering regression PASS (1,440 complete draw cases). Maintainer confirmed successful simulator operation of v0.5.2 on 1 January 2027. The detailed checklist remains available for independent, aircraft-specific and cross-platform testing.
 
 1. Launch X-Plane 12 in a default aircraft with current FlyWithLua NG+; verify the gauge loads and no Lua quarantine or relevant errors appear.
 2. Set manual wind from 090° true, 19 kt. Compare local wind to DataRefTool if installed (the simulated effective wind may differ from the manually selected regional wind). Cyan tail must lie at E and point toward the centre. With 090° heading, expect 19 kt headwind; 270° heading, 19 kt tailwind; 000° heading, 19 kt crosswind R; 180° heading, 19 kt crosswind L (allow for effective wind variations).
@@ -11,7 +11,7 @@ Static Lua 5.3 syntax validation PASS; original mock regression PASS, including 
 6. Drag the gauge, then resize using the bottom-right grip, including narrow and wide aspect ratios. It should maintain circular geometry and consistent, legible proportional text thickness; extreme sizes will necessarily limit legibility. Confirm that all text renders, including the total wind label, at small and large sizes. The v0.3 line renderer is restored after v0.4 failed to display text on the simulator.
 7. Change opacity and RGB; test 48% default, 20% and 95% against cockpit background. The native driver must show actual alpha compositing; the background is translucent rather than optically blurred. Test real weather as well as manual weather.
 8. Reload all scripts; confirm settings and last visible geometry were preserved. Test hide/show macro, command and reset position. Toggle and adjust repeatedly.
-9. Check with another GA aircraft and, if possible, Windows, macOS and Linux. Report any FPS impact, errors or interaction problems. VR/OS pop-out is outside v0.5.1 scope.
+9. Check with another GA aircraft and, if possible, Windows, macOS and Linux. Report any FPS impact, errors or interaction problems. VR/OS pop-out is outside v0.5.2 scope.
 10. Switch QNH between hPa and inHg (1013.25 hPa = 29.92 inHg); cycle OAT both/C/F; reload and confirm persistence.
 11. Verify icing symbols: dry/non-icing temperature, cold conditions, carburetted vs injected aircraft, and actual wing/tail or carb ice accumulation if simulated. Check unavailable ref handling. Amber is only a temperature advisory.
 12. Verify existing EHSI/telemetry scripts and aircraft systems are unaffected.
@@ -28,3 +28,7 @@ rm -rf "$TMP"
 
 The mocks do not reproduce X-Plane's plugin execution, rendering or mouse handling. In a TeX Live environment, `texlua` works in place of `lua`.
 
+
+## v0.5.2 hidden title tribute
+
+Triple-click the GA WEATHER title within roughly two seconds; the temporary aurora inscription replaces the title for approximately five seconds. Verify all other markings remain unchanged. Drag the title, click other controls, resize, hide/show and verify these never trigger the inscription. Check both dark and light tints and both orientation modes.
