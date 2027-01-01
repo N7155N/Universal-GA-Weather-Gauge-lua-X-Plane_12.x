@@ -1,6 +1,6 @@
 # Simulator acceptance checklist — v0.5.1
 
-Static Lua 5.3 syntax validation PASS; original mock regression PASS, including 1,440 representative wind-label geometry cases. New orientation/source rendering regression PASS (1,440 complete draw cases). All simulator checks below are pending.
+Static Lua 5.3 syntax validation PASS; original mock regression PASS, including 1,440 representative wind-label geometry cases. New orientation/source rendering regression PASS (1,440 complete draw cases). Maintainer confirmed successful simulator operation on 1 January 2027. The detailed checklist remains available for independent, aircraft-specific and cross-platform testing.
 
 1. Launch X-Plane 12 in a default aircraft with current FlyWithLua NG+; verify the gauge loads and no Lua quarantine or relevant errors appear.
 2. Set manual wind from 090° true, 19 kt. Compare local wind to DataRefTool if installed (the simulated effective wind may differ from the manually selected regional wind). Cyan tail must lie at E and point toward the centre. With 090° heading, expect 19 kt headwind; 270° heading, 19 kt tailwind; 000° heading, 19 kt crosswind R; 180° heading, 19 kt crosswind L (allow for effective wind variations).

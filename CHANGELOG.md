@@ -4,7 +4,7 @@
 
 - Clarify reference: NORTH TRUE in TN mode, HDG TRUE in HDG mode, TN FALLBACK when actual heading is missing.
 - No functional change from v0.5.0.
-- Lua syntax and 2,880 representative geometry/rendering mock cases passed; simulator acceptance checklist remains available.
+- Lua syntax and 2,880 representative geometry/rendering mock cases passed; maintainer confirmed successful X-Plane operation; detailed simulator checklist remains available.
 
 ## v0.5.0 — Community Beta
 

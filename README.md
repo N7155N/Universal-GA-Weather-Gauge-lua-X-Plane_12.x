@@ -1,7 +1,7 @@
 # Universal GA Weather Gauge v0.5.1 – Community Edition
 
 A standalone read-only weather instrument for X-Plane 12 and FlyWithLua NG+.
-**Community Edition v0.5.1** — released 1 January 2027. Static and mock checks passed; full simulator acceptance has not been independently verified. Test in LAB before LIVE. See LAB_INSTALL_AND_ROLLBACK.md.
+**Community Edition v0.5.1** — released 1 January 2027. Static and mock checks passed; maintainer confirmed v0.5.1 works perfectly in X-Plane on 1 January 2027. Cross-aircraft and endurance checks remain recommended. See LAB_INSTALL_AND_ROLLBACK.md.
 
 ## Install
 
